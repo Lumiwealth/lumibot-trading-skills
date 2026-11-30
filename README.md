@@ -1,50 +1,42 @@
 # LumiBot Trading Skills
 
-Free trading strategy skills for Claude Code, Codex and Cursor, built on [LumiBot](https://github.com/Lumiwealth/lumibot).
+Build, backtest, and run trading bots with **Claude Code**, **Codex**, **Cursor**, and **70+ coding agents** using [LumiBot](https://github.com/Lumiwealth/lumibot), the free open-source Python trading framework.
 
-The guides and `catalog.json` are generated from the same maintained skill source
-used by BotSpot's authoring agent. They are published together after privacy and
-parity checks; there is no separately edited public version. Installed native
-skills keep the version you installed until you update the package. Compatible BotSpot MCP server versions read the published catalog and
-refresh its content automatically; older servers retain their bundled version
-until their normal update.
+Ask your AI in plain English to build a strategy, backtest it on real market data, inspect the full trade table and tear sheet, and catch backtest bugs before risking a dollar. Works across **stocks, ETFs, options, futures, crypto, prediction markets, and AI trading agents**.
 
-A guide is published when its canonical source is marked `visibility: public`.
-Private owners and their nested guides are excluded. Publication preserves the
-complete source files byte for byte, including frontmatter and references; it
-does not rewrite instructions for an external audience. The source's
-`public-name` is an MCP discovery alias, so existing MCP names can stay stable
-while installed folders use the canonical source name.
+- **Zero signup required** for local Python backtesting with Yahoo Finance or your own broker keys
+- **1-command install** for Claude Code, Codex, and Cursor
+- **Optional free BotSpot MCP** for hosted cloud backtests, live broker connections, and low-cost scheduled bots
 
-Ask your AI to build a trading bot, and these skills teach it how to do it right. It learns how to write a LumiBot strategy, backtest it, read the results, and avoid the mistakes that make backtests lie. They cover stocks, ETFs, options, crypto, futures and AI agents that trade.
+---
 
-LumiBot is the open-source Python trading library from Lumiwealth. Docs: https://lumibot.lumiwealth.com
+## Install in One Command
 
-## Install in one command
-
-**Claude Code**
-
-```
-/plugin marketplace add Lumiwealth/lumibot-trading-skills
-/plugin install lumibot-trading-skills@lumiwealth
-```
-
-Or from your shell:
+### Claude Code
 
 ```bash
 claude plugin marketplace add Lumiwealth/lumibot-trading-skills
 claude plugin install lumibot-trading-skills@lumiwealth
 ```
 
-**Codex, Cursor, Claude Code and 70+ other agents** (with the [skills](https://skills.sh) CLI, Node 22 or newer):
+Or inside an active Claude Code session:
+
+```text
+/plugin marketplace add Lumiwealth/lumibot-trading-skills
+/plugin install lumibot-trading-skills@lumiwealth
+```
+
+### Codex, Cursor, Claude Code & 70+ Agents
+
+Using the [skills](https://skills.sh) CLI (Node 22+):
 
 ```bash
 npx skills add Lumiwealth/lumibot-trading-skills
 ```
 
-Add `-g` to install for every project, or `-a codex` / `-a cursor` / `-a claude-code` to pick one agent.
+Add `-g` to install globally, or `-a codex` / `-a cursor` / `-a claude-code` to target a single agent.
 
-**Codex by hand.** Codex reads personal skills from `~/.agents/skills`:
+### Manual Install for Codex (`~/.agents/skills`)
 
 ```bash
 git clone https://github.com/Lumiwealth/lumibot-trading-skills.git
@@ -52,63 +44,67 @@ mkdir -p ~/.agents/skills
 cp -R lumibot-trading-skills/skills/* ~/.agents/skills/
 ```
 
-Restart Codex if the skills do not show up right away.
+Restart Codex if the skills do not appear immediately.
 
-## The skills
+---
 
-| Skill | What it helps with |
-|---|---|
-| `strategy-building-core` (MCP: `lumibot-strategy-building`) | Start here. Writing, fixing and backtesting any LumiBot strategy, plus the checks that catch bad backtests. |
-| `backtest-rescue` (MCP: `lumibot-backtesting`) | Diagnose failed or no-trade backtests from logs, fills and artifacts; use local LumiBot or BotSpot MCP. |
-| `lumibot-api-reference` | Exact LumiBot method names, lifecycle methods and working code examples. |
-| `stock-etf-strategies` | Stocks and ETFs: moving averages, breakouts, mean reversion, rotation and rebalancing. |
-| `lumibot-options-helper` (MCP: `options-strategies`) | Options: covered calls, the wheel, spreads, iron condors, straddles and more. |
-| `lumibot-indicators-and-charting` (MCP: `lumibot-indicators`) | Indicators like SMA, RSI, MACD and Bollinger Bands, and putting them on the backtest chart. |
-| `lumibot-ai-agents` | Strategies where AI agents do the research and one AI agent places the trades. |
-| `fast-lumibot-strategies` | Making slow strategies and big scanners fast, and handling orders quickly and safely. |
-| `using-botspot-mcp` | Using the free BotSpot MCP to build, backtest and run strategies in the cloud. |
+## 60-Second Quick Start
 
-Each skill folder has a `SKILL.md` and a `references/` folder with deeper notes. Your AI opens the reference files only when it needs them. Some skills mention a `skills` tool for loading references. That is how the BotSpot MCP serves them. Here, the files are already on your computer in `references/`.
+1. **Install** the skills with one command above.
+2. **Prompt your AI:**
+   > *"Build a momentum rotation strategy for SPY, QQQ, and GLD using LumiBot, backtest it over the last 12 months on Yahoo data, and show me the full trade table, Sharpe ratio, and max drawdown."*
+3. **Run locally:**
+   ```bash
+   pip install lumibot
+   python your_strategy.py
+   ```
+4. **Go live or paper trade** on Alpaca, Interactive Brokers, Charles Schwab, Tradier, Tradovate, TopstepX, Kalshi, or 100+ CCXT crypto exchanges. Full docs: [lumibot.lumiwealth.com](https://lumibot.lumiwealth.com).
 
-## Quick start
+---
 
-1. **Install** the skills with one of the commands above.
-2. **Ask** your AI: "Build me a moving average strategy for SPY and backtest it."
-3. **Run it** with LumiBot: `pip install lumibot`, then run the strategy file your AI wrote. The [LumiBot docs](https://lumibot.lumiwealth.com) show how to backtest and how to connect a broker.
+## Included Trading Skills
 
-## Connect to hosted backtests
+| Skill | What It Teaches Your AI Agent |
+| --- | --- |
+| `strategy-building-core` | Writing clean, production-safe LumiBot strategies and preventing look-ahead bias or silent backtest lies. |
+| `backtest-rescue` | Diagnosing failed, slow, or zero-trade backtests directly from logs, fills, and artifacts. |
+| `lumibot-api-reference` | Exact LumiBot method signatures, lifecycle hooks, order types, and working starter templates. |
+| `stock-etf-strategies` | Moving averages, breakouts, mean reversion, sector rotation, and portfolio rebalancing. |
+| `lumibot-options-helper` | Covered calls, the wheel, credit/debit spreads, iron condors, and multi-leg option chains. |
+| `lumibot-indicators-and-charting` | Computing SMA, RSI, MACD, Bollinger Bands, and plotting custom overlays on backtest charts. |
+| `lumibot-ai-agents` | Building multi-agent AI trading teams and fast `self.agents.decide()` strategies. |
+| `fast-lumibot-strategies` | Optimizing slow scanners, bar-cadence backtests, and safe order handling. |
+| `using-botspot-mcp` | Connecting the free BotSpot MCP server for hosted cloud backtests, market data, and deployments. |
 
-Do not want to set up Python and data? Connect the BotSpot MCP. It is free to connect, and it creates a free BotSpot account for you. Your AI can then use strategy-building skills, research data and hosted backtest tools. Hosted compute and heavier usage depend on your plan.
+Each skill folder includes a focused `SKILL.md` and on-demand `references/` guides so your agent loads deep API details only when needed.
 
-Claude Code:
+---
+
+## Upgrade to Hosted Cloud Backtests & Live Bots (Free BotSpot MCP)
+
+Skip local Python setup, broker boilerplate, and market data plumbing by connecting the free **BotSpot MCP** server (`https://mcp.botspot.trade/mcp`):
 
 ```bash
 claude mcp add --transport http botspot https://mcp.botspot.trade/mcp
 ```
 
-Other apps that support MCP can use the same address: `https://mcp.botspot.trade/mcp`. Learn more at [botspot.trade](https://botspot.trade).
+Learn more or explore live community bots at [botspot.trade/agents](https://botspot.trade/agents?utm_source=github&utm_medium=readme&utm_campaign=lumibot_trading_skills). Every live or paper deployment requires explicit approval on `botspot.trade` before any order can be placed.
 
-Connecting exposes the `skills` tool. The agent lists the catalogue, reads the
-relevant guide with `skills(action="get", name="...")`, then loads its references
-when needed. MCP does not install native skills or put every guide into every
-model turn automatically. A native installation provides the same files through
-your client's skill loader. Neither connection guarantees that a client will
-read the right guide; the client must actually load it and use its instructions.
+---
 
-Running a bot with your own broker always needs your approval on botspot.trade first. Nothing trades without you saying yes.
+## Important Notes
 
-## Good to know
+- These skills teach AI coding agents how to write trading code. They are not financial or investment advice.
+- Historical backtests do not guarantee future performance. Always test on a paper account before trading real capital.
 
-- These skills teach an AI how to write code. They are not investment advice.
-- A backtest shows what would have happened in the past. It does not promise anything about the future.
-- Trading can lose money. Test with a paper account before you use real money.
-
-## Check the layout
+## Verification & Publishing Architecture
 
 ```bash
 python3 tests/test_skills_layout.py
 python3 -m unittest discover -s tests
 ```
+
+*(Maintainer note: `skills/` and `catalog.json` are synced from the canonical public BotSpot authoring-agent skills after privacy and parity checks. `public-name` aliases map MCP discovery names to canonical skill folders.)*
 
 ## License
 
