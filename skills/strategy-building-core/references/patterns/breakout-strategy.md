@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: breakout-strategy
 description: Use for breakout, opening-range-breakout, channel, Donchian, momentum-breakout, and breakout first-cycle rescue work.
@@ -12,8 +10,9 @@ BREAKOUT STRATEGIES
 Use this skill when generating, refining, or rescuing breakout, opening-range-breakout, channel breakout, Donchian, support/resistance, or momentum-breakout strategies.
 
 First-cycle rules:
-- Use a liquid market and the user's exact breakout window and filters. Choose the first backtest window to fit them (First test window in `backtest-rescue`): intraday rules stay short (about a week or less), daily multi-week breakouts on one symbol may need 1 to 3 months.
-- For opening-range strategies, make sure the selected date range includes market sessions and that the entry clock logic uses compatible timezone-aware datetimes.
+- Use a liquid market and the customer's exact breakout window and filters. Choose the first backtest window to fit them (First test window in `backtest-rescue`): intraday rules stay short (about a week or less), daily multi-week breakouts on one symbol may need 1 to 3 months.
+- A stock scanner scans a real universe: the full S&P 500 (save `strategy-building-core:references/sp500_universe.py` with `create_file(sourceResourceKey=...)` and import `SP500`) or the list the customer names, loaded with `get_historical_prices_for_assets`. Never a hand-picked subset; state the universe and its survivorship limit.
+- For opening-range strategies, use the tested `strategy-building-core:references/templates/opening-range-breakout.py` asset where its configurable rules fit. Keep the exact session, timezone, target basis and loss budget; add only the requested differences.
 
 Common no-trade causes:
 - The test window is too short for how rarely the breakout fires.
@@ -24,7 +23,7 @@ Common no-trade causes:
 Rescue guidance:
 - Check the window first; if it was too short, rerun the same saved revision over the right window without editing.
 - Inspect indicator/decision artifacts for the first blocked condition and fix code-level blockers (session, timezone, close guard) without changing rules.
-- If the user's own thresholds never fire in an adequate window, explain why plainly and offer specific choices before changing any threshold, volume multiple, trading window, or universe.
+- If the customer's own thresholds never fire in an adequate window, explain why plainly and offer specific choices before changing any threshold, volume multiple, trading window, or universe.
 
 ## Trailing protection is state for the held position
 

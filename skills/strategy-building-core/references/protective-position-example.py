@@ -1,12 +1,10 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Standing stop and accepted-exit reconciliation for one owned long position.
 
 For a long strategy without a requested protective stop, this same owner can
 retain full-exit intent with stop_for=lambda position: None. Do not invent a
 stop. Reconcile before reading new signals or taking entry-only early returns;
 checking pending orders only after a held-position branch leaves duplicate exits
-possible. The signal and entry hooks below remain the user's own policy.
+possible. The signal and entry hooks below remain the customer's own policy.
 
 Minimal full-exit-only wiring:
   class PositionLoop:
@@ -34,12 +32,36 @@ later signal reversal, rejection, partial fill and restart. A terminal-order
 callback and regular reconciliation are both needed. Entry decisions remain
 outside this component. It never turns a missing position read into flatness.
 
-Example integration (same helper/lock in every callback):
-  self.vars.protection = getattr(self.vars, 'protection', {})
-  self.protection = LongPositionProtection(self, asset, self.vars.protection,
-      lambda position: float(position.avg_fill_price) * (1 - self.parameters['stop_pct']))
-  # Iteration: reconcile first, then signals; on accepted exit: request_exit().
-  # After each actual partial/full fill or cancellation: reconcile().
+Complete callback integration (the executable mixin is below):
+  class ProtectedLongStrategy(PositionProtectionCallbacks, Strategy):
+      def initialize(self):
+          self.asset = Asset(**self.parameters['asset'])
+          self.initialize_position_protection(self.asset,
+              lambda position: float(position.avg_fill_price) * (1 - self.parameters['stop_pct']))
+      def on_trading_iteration(self):
+          self.position_owner.reconcile()
+          if self.exit_signal():
+              self.position_owner.request_exit()
+              return
+          if not self.position_owner.exit_requested:
+              self.consider_entry()
+End complete callback integration.
+
+Strategy/Asset imports and the customer's signal/entry methods belong to the
+strategy. Merge these callback bodies into existing callbacks rather than
+overwriting their other work. Fill callbacks place protection before they
+return; iteration reconciliation heals missed events, not the first fill.
+Keep the submit_order integration too: it reserves the owned logical entry
+before a continuous future resolves to a dated contract. Protection and exits
+then retain that exact position asset until its confirmed close, including
+after a scheduled restart; never infer ownership by a symbol or root prefix.
+The callback mixin can also call a custom position_owner exposing asset and
+reconcile(). Keep that owner for partial targets or multiple tranches: the
+LongPositionProtection policy below is one stop and a full accepted exit, not
+a replacement for the customer's scale-out policy.
+Custom owners may expose observe_submission(order) and
+accepts_order_event(order, position) to bind owned callbacks to the exact dated
+contract. An unchanged continuous asset is not a callback ownership test.
 A daily entry signal does not change this standing broker order into a daily
 price check. Broker stop/gap behavior still follows the selected venue.
 """
@@ -49,10 +71,55 @@ from threading import RLock
 from typing import Any
 
 
+class PositionProtectionCallbacks:
+    """Native callback wiring shared by the chosen position-order owner.
+
+    Put this mixin before Strategy in the inheritance list, or merge its submit
+    and callback bodies into existing handlers. Custom owners need only expose
+    asset and reconcile(); they need not use LongPositionProtection's policy.
+    """
+    vars: "Any"
+
+    def initialize_position_protection(self, asset: Any,
+                                       stop_for: Callable[[Any], float | None]) -> None:
+        state = self.vars.get('position_protection_state', {})
+        self.vars.set('position_protection_state', state)
+        self.position_owner = LongPositionProtection(self, asset, state, stop_for)
+
+    def submit_order(self, order: Any, *args: Any, **kwargs: Any) -> Any:
+        owner = getattr(self, 'position_owner', None)
+        observe = getattr(owner, 'observe_submission', None)
+        if callable(observe):
+            for item in order if isinstance(order, list) else [order]:
+                observe(item)  # reserve before the broker can bind a dated contract
+        # The next MRO member is Strategy (or a compatible submitter), not object.
+        return super().submit_order(order, *args, **kwargs)  # type: ignore[misc]
+
+    def _reconcile_position_protection(self, order: Any, position: Any = None) -> None:
+        accepts = getattr(self.position_owner, 'accepts_order_event', None)
+        matches = (accepts(order, position) if callable(accepts)
+                   else order.asset == self.position_owner.asset)
+        if matches:
+            self.position_owner.reconcile()
+
+    def on_partially_filled_order(self, position: Any, order: Any, price: float,
+                                 quantity: float, multiplier: float) -> None:
+        self._reconcile_position_protection(order, position)
+
+    def on_filled_order(self, position: Any, order: Any, price: float,
+                        quantity: float, multiplier: float) -> None:
+        self._reconcile_position_protection(order, position)
+
+    def on_canceled_order(self, order: Any) -> None:
+        self._reconcile_position_protection(order)
+
+
 class LongPositionProtection:
     def __init__(self, strategy: Any, asset: Any, state: dict[str, Any],
                  stop_for: Callable[[Any], float | None]) -> None:
-        self.strategy, self.asset, self.state, self.stop_for = strategy, asset, state, stop_for
+        self.strategy, self.requested_asset, self.state, self.stop_for = strategy, asset, state, stop_for
+        stored_asset = state.get('position_asset')
+        self.asset = type(asset).from_dict(stored_asset) if stored_asset else asset
         self._lock = RLock()
         self._publishing = False
         self._reconciling = False
@@ -62,6 +129,51 @@ class LongPositionProtection:
         self.state.setdefault('exit_requested', False)
         self.state.setdefault('order_ids', [])
         self.state.setdefault('uncertain_ids', [])
+        self.state.setdefault('position_closed', False)
+
+    def observe_submission(self, order: Any) -> None:
+        if order.asset == self.requested_asset or order.asset == self.asset:
+            with self._lock:
+                self._remember(order)
+
+    def accepts_order_event(self, order: Any, position: Any = None) -> bool:
+        identity = str(order.identifier)
+        with self._lock:
+            reservations = [(key, self._orders_by_id.get(key))
+                            for key in self.state['order_ids']]
+        previous = next((key for key, owned in reservations
+                         if key == identity or owned is order
+                         or (owned is not None and str(owned.identifier) == identity)), None)
+        if previous is None:
+            return False
+        tracked = self.strategy.get_order(identity)
+        if tracked is None or tracked.asset != order.asset:
+            return False
+        if getattr(tracked, 'strategy', None) != self.strategy.name:
+            return False
+        with self._lock:
+            self._remember(tracked, previous)
+            if order.asset != self.asset:
+                # Only the exact reserved logical entry may establish its real
+                # dated position. Another expiry/root is never inferred by name.
+                if (self.asset != self.requested_asset
+                        or getattr(self.requested_asset, 'asset_type', None) != 'cont_future'
+                        or position is None or position.asset != order.asset
+                        or float(position.quantity) <= 0):
+                    return False
+                self.asset = position.asset
+                self.state['position_asset'] = self.asset.to_dict()
+                self.state['position_closed'] = False
+            elif position is not None and position.asset == self.asset:
+                self.state['position_closed'] = float(position.quantity) == 0
+        return True
+
+    def _release_closed_asset(self) -> None:
+        with self._lock:
+            if self.state['position_closed']:
+                self.asset = self.requested_asset
+                self.state.pop('position_asset', None)
+                self.state['position_closed'] = False
 
     @property
     def exit_requested(self) -> bool:
@@ -194,9 +306,12 @@ class LongPositionProtection:
                 with self._lock:
                     if generation == self._observation_generation:
                         self.state['exit_requested'] = False
+                        self._release_closed_asset()
             return
         if held <= 0:
             self._cancel(stops)
+            if not active:
+                self._release_closed_asset()
             return
         stop = self.stop_for(position)
         if stop is None or not math.isfinite(float(stop)) or stop <= 0:

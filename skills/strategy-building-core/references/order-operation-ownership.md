@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: order-operation-ownership
 description: Use when callback, polling, fallback or queue paths can submit the same obligation more than once.

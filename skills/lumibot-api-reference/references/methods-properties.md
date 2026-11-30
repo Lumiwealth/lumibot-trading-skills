@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-methods-properties
 description: Use when checking LumiBot Strategy methods, broker-safe getters, order APIs, positions, quotes, history, charts, or strategy properties.
@@ -9,7 +7,7 @@ The following methods and properties are available in the Strategy class:
 
 ORDER MANAGEMENT
 
-create_order(self, asset: Union[str, Asset], quantity: Union[int,float,Decimal,str], side: str, limit_price: Optional[float] = None, stop_price: Optional[float] = None, stop_limit_price: Optional[float] = None, trail_price: Optional[float] = None, trail_percent: Optional[float] = None, time_in_force: str = "gtc", good_till_date: Optional[datetime.datetime] = None, take_profit_price: Optional[float] = None, stop_loss_price: Optional[float] = None, stop_loss_limit_price: Optional[float] = None, secondary_limit_price: Optional[float] = None, secondary_stop_price: Optional[float] = None, secondary_stop_limit_price: Optional[float] = None, secondary_trail_price: Optional[float] = None, secondary_trail_percent: Optional[float] = None, position_filled: Optional[float] = None, exchange: Optional[str] = None, quote: Optional[Asset] = None, pair: Optional[str] = None, order_type: Optional[Order.OrderType] = None, order_class: Optional[Order.OrderClass] = None, type: Optional[Order.OrderType] = None, custom_params: Optional[dict] = None, smart_limit: Optional[SmartLimitConfig] = None) -> Order  (NOTE: For bracket/OTO exits, prefer secondary_* fields; take_profit_price/stop_loss_price/stop_loss_limit_price are deprecated aliases. For options, prefer smart_limit=SmartLimitConfig(preset=SmartLimitPreset.NORMAL) over market orders.)
+create_order(self, asset: Union[str, Asset], quantity: Union[int,float,Decimal,str], side: str, limit_price: Optional[float] = None, stop_price: Optional[float] = None, stop_limit_price: Optional[float] = None, trail_price: Optional[float] = None, trail_percent: Optional[float] = None, time_in_force: str = "gtc", good_till_date: Optional[datetime.datetime] = None, take_profit_price: Optional[float] = None, stop_loss_price: Optional[float] = None, stop_loss_limit_price: Optional[float] = None, secondary_limit_price: Optional[float] = None, secondary_stop_price: Optional[float] = None, secondary_stop_limit_price: Optional[float] = None, secondary_trail_price: Optional[float] = None, secondary_trail_percent: Optional[float] = None, position_filled: Optional[float] = None, exchange: Optional[str] = None, quote: Optional[Asset] = None, pair: Optional[str] = None, order_type: Optional[Order.OrderType] = None, order_class: Optional[Order.OrderClass] = None, type: Optional[Order.OrderType] = None, custom_params: Optional[dict] = None, smart_limit: Optional[SmartLimitConfig] = None) -> Order  (NOTE: time_in_force defaults to "gtc"; Schwab rejects GTC short sales of hard-to-borrow stocks, so pass time_in_force="day" on such sell_short orders. For bracket/OTO exits, prefer secondary_* fields; take_profit_price/stop_loss_price/stop_loss_limit_price are deprecated aliases. For options, prefer smart_limit=SmartLimitConfig(preset=SmartLimitPreset.NORMAL) over market orders.)
 submit_order(self, order: Union[Order, List[Order]], **kwargs) -> Union[Order, List[Order], None]
 submit_orders(self, orders: List[Order], **kwargs) -> List[Order] (deprecated; call submit_order with a list) 
 cancel_order(self, order: Order) -> None - A cancel request is not terminal confirmation. Reconcile get_order(order.identifier), terminal status and actual fills/positions. Pending-cancel/cancelling may make is_active() false but still leaves unresolved fill exposure; retain the affected order blocker until reconciled. Do not put a broker refresh before an armed cancellation deadline.
@@ -52,7 +50,7 @@ get_historical_prices_for_assets(self, assets: List[Union[Asset,str]], length: i
 get_quote(self, asset: Asset, quote: Optional[Asset] = None, exchange: Optional[str] = None) -> Optional[Quote] - Quote includes price, bid, ask, sizes, volume, timestamp (and mid_price); unavailable/error reads may return None. For options and thin markets, prefer quote.mid_price (with bid/ask validation) over get_last_price()
 get_quotes(self, assets: List[Asset], quote: Optional[Asset] = None, exchange: Optional[str] = None) -> Dict[Asset, Optional[Quote]] - Available from LumiBot 4.6.19. Exact Asset keys preserve option identity. Schwab batches up to 50 symbols per HTTP request; other data sources may fall back to individual get_quote calls. Options honor the configured option data source. Native batch errors raise; absent quotes remain None without automatic per-contract retries. Preserve provider timestamps and the strategy's existing missing/stale-data policy. get_last_prices returns trade prices and cannot replace bid/ask formulas. See scanner-performance.md for bounded scanner use.
 OptionsHelper.evaluate_option_market(option_asset: Asset, max_spread_pct: Optional[float] = None, *, quote: Optional[Quote] = None) -> OptionMarketEvaluation - This is a different return type from Quote. In 4.6.20 it has bid, ask, last_price, spread_pct, has_bid_ask, spread_too_wide, missing_bid_ask, missing_last_price, buy_price, sell_price, used_last_price_fallback, max_spread_pct and data_quality_flags. OptionMarketEvaluation does not have `mid_price`. Preserve an existing midpoint formula using its bid/ask fields or the exact supplied Quote.mid_price; buy_price and sell_price are execution anchors, not interchangeable midpoint values. An explicit quote must belong to this exact option. Do not pass a missing snapshot member as quote=None, which means no supplied quote and may fetch again. Inspect the matching public return-type source before inventing another attribute.
-Quote freshness evidence (verified LumiBot 4.6.20): inspect quote_time, bid_time and ask_time separately from request completion. In SchwabData, the general Quote.timestamp falls back to the local current time when those provider timestamps are absent; it therefore cannot by itself prove a recent market observation. Missing provider times remain unknown. Unchanged bid/ask values do not establish stale data, and a successful request does not establish a real-time entitlement. Match the exact asset, expiry, strike, right and observation times when comparing an option formula with another screen. Preserve the user's existing stale/missing-data policy; do not invent a new maximum age or loosen entry thresholds to force a trade. hosted backtest service may apply its own option-time normalization, so inspect the actual returned fields rather than assuming this fallback reached the tool response.
+Quote freshness evidence (verified LumiBot 4.6.20): inspect quote_time, bid_time and ask_time separately from request completion. In SchwabData, the general Quote.timestamp falls back to the local current time when those provider timestamps are absent; it therefore cannot by itself prove a recent market observation. Missing provider times remain unknown. Unchanged bid/ask values do not establish stale data, and a successful request does not establish a real-time entitlement. Match the exact asset, expiry, strike, right and observation times when comparing an option formula with another screen. Preserve the user's existing stale/missing-data policy; do not invent a new maximum age or loosen entry thresholds to force a trade. The hosted backtest service may apply its own option-time normalization, so inspect the actual returned fields rather than assuming this fallback reached the tool response.
 Schwab error-boundary compatibility (verified 4.6.20): get_quote catches exceptions from get_quotes([asset]) and returns None. Direct get_quotes does not catch malformed-member ValueError/TypeError, request-level ConnectionError, or native HTTP transport errors. Numeric quote fields containing strings can raise TypeError during Quote construction; an HTTP read timeout can propagate as httpx.HTTPError. Bound recovery at the acquisition boundary, while allowing unrelated strategy errors to propagate. A ConnectionError alone does not establish provider-wide downtime. For example, a returned contract whose quote field is a list raises ValueError in _quote_from_response and aborts the bulk call, even if another contract has a valid quote. Replacing singleton reads with an unhandled bulk call therefore changes reachable behavior. Use the bounded quote-snapshot example to retain healthy members; do not convert a whole-provider outage into a successful empty scan or fall back to an unbounded serial loop.
 get_yesterday_dividend(self, asset: Asset) -> Optional[float]
 
@@ -63,16 +61,15 @@ INDICATORS (self.indicators)
 A daily entry schedule does not make a protective stop a daily price test. A price comparison followed by `close_position` during the next daily iteration leaves the holding unprotected in between. Use a standing broker stop and reconcile its remaining quantity and fill basis after partial/full entries, cancellations and exits. The following complete owner is rendered from `strategy-building-core/references/protective-position-example.py`; its native behavior contracts remain attached to that canonical source. It is strategy source to adapt, not an import from an installed SDK module. Preserve the caller's indicators, sizing, stop policy and cadence.
 
 <!-- generated-position-protection-owner:start -->
-```python
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
 
+```python
 """Standing stop and accepted-exit reconciliation for one owned long position.
 
 For a long strategy without a requested protective stop, this same owner can
 retain full-exit intent with stop_for=lambda position: None. Do not invent a
 stop. Reconcile before reading new signals or taking entry-only early returns;
 checking pending orders only after a held-position branch leaves duplicate exits
-possible. The signal and entry hooks below remain the user's own policy.
+possible. The signal and entry hooks below remain the customer's own policy.
 
 Minimal full-exit-only wiring:
   class PositionLoop:
@@ -100,12 +97,36 @@ later signal reversal, rejection, partial fill and restart. A terminal-order
 callback and regular reconciliation are both needed. Entry decisions remain
 outside this component. It never turns a missing position read into flatness.
 
-Example integration (same helper/lock in every callback):
-  self.vars.protection = getattr(self.vars, 'protection', {})
-  self.protection = LongPositionProtection(self, asset, self.vars.protection,
-      lambda position: float(position.avg_fill_price) * (1 - self.parameters['stop_pct']))
-  # Iteration: reconcile first, then signals; on accepted exit: request_exit().
-  # After each actual partial/full fill or cancellation: reconcile().
+Complete callback integration (the executable mixin is below):
+  class ProtectedLongStrategy(PositionProtectionCallbacks, Strategy):
+      def initialize(self):
+          self.asset = Asset(**self.parameters['asset'])
+          self.initialize_position_protection(self.asset,
+              lambda position: float(position.avg_fill_price) * (1 - self.parameters['stop_pct']))
+      def on_trading_iteration(self):
+          self.position_owner.reconcile()
+          if self.exit_signal():
+              self.position_owner.request_exit()
+              return
+          if not self.position_owner.exit_requested:
+              self.consider_entry()
+End complete callback integration.
+
+Strategy/Asset imports and the customer's signal/entry methods belong to the
+strategy. Merge these callback bodies into existing callbacks rather than
+overwriting their other work. Fill callbacks place protection before they
+return; iteration reconciliation heals missed events, not the first fill.
+Keep the submit_order integration too: it reserves the owned logical entry
+before a continuous future resolves to a dated contract. Protection and exits
+then retain that exact position asset until its confirmed close, including
+after a scheduled restart; never infer ownership by a symbol or root prefix.
+The callback mixin can also call a custom position_owner exposing asset and
+reconcile(). Keep that owner for partial targets or multiple tranches: the
+LongPositionProtection policy below is one stop and a full accepted exit, not
+a replacement for the customer's scale-out policy.
+Custom owners may expose observe_submission(order) and
+accepts_order_event(order, position) to bind owned callbacks to the exact dated
+contract. An unchanged continuous asset is not a callback ownership test.
 A daily entry signal does not change this standing broker order into a daily
 price check. Broker stop/gap behavior still follows the selected venue.
 """
@@ -115,10 +136,55 @@ from threading import RLock
 from typing import Any
 
 
+class PositionProtectionCallbacks:
+    """Native callback wiring shared by the chosen position-order owner.
+
+    Put this mixin before Strategy in the inheritance list, or merge its submit
+    and callback bodies into existing handlers. Custom owners need only expose
+    asset and reconcile(); they need not use LongPositionProtection's policy.
+    """
+    vars: "Any"
+
+    def initialize_position_protection(self, asset: Any,
+                                       stop_for: Callable[[Any], float | None]) -> None:
+        state = self.vars.get('position_protection_state', {})
+        self.vars.set('position_protection_state', state)
+        self.position_owner = LongPositionProtection(self, asset, state, stop_for)
+
+    def submit_order(self, order: Any, *args: Any, **kwargs: Any) -> Any:
+        owner = getattr(self, 'position_owner', None)
+        observe = getattr(owner, 'observe_submission', None)
+        if callable(observe):
+            for item in order if isinstance(order, list) else [order]:
+                observe(item)  # reserve before the broker can bind a dated contract
+        # The next MRO member is Strategy (or a compatible submitter), not object.
+        return super().submit_order(order, *args, **kwargs)  # type: ignore[misc]
+
+    def _reconcile_position_protection(self, order: Any, position: Any = None) -> None:
+        accepts = getattr(self.position_owner, 'accepts_order_event', None)
+        matches = (accepts(order, position) if callable(accepts)
+                   else order.asset == self.position_owner.asset)
+        if matches:
+            self.position_owner.reconcile()
+
+    def on_partially_filled_order(self, position: Any, order: Any, price: float,
+                                 quantity: float, multiplier: float) -> None:
+        self._reconcile_position_protection(order, position)
+
+    def on_filled_order(self, position: Any, order: Any, price: float,
+                        quantity: float, multiplier: float) -> None:
+        self._reconcile_position_protection(order, position)
+
+    def on_canceled_order(self, order: Any) -> None:
+        self._reconcile_position_protection(order)
+
+
 class LongPositionProtection:
     def __init__(self, strategy: Any, asset: Any, state: dict[str, Any],
                  stop_for: Callable[[Any], float | None]) -> None:
-        self.strategy, self.asset, self.state, self.stop_for = strategy, asset, state, stop_for
+        self.strategy, self.requested_asset, self.state, self.stop_for = strategy, asset, state, stop_for
+        stored_asset = state.get('position_asset')
+        self.asset = type(asset).from_dict(stored_asset) if stored_asset else asset
         self._lock = RLock()
         self._publishing = False
         self._reconciling = False
@@ -128,6 +194,51 @@ class LongPositionProtection:
         self.state.setdefault('exit_requested', False)
         self.state.setdefault('order_ids', [])
         self.state.setdefault('uncertain_ids', [])
+        self.state.setdefault('position_closed', False)
+
+    def observe_submission(self, order: Any) -> None:
+        if order.asset == self.requested_asset or order.asset == self.asset:
+            with self._lock:
+                self._remember(order)
+
+    def accepts_order_event(self, order: Any, position: Any = None) -> bool:
+        identity = str(order.identifier)
+        with self._lock:
+            reservations = [(key, self._orders_by_id.get(key))
+                            for key in self.state['order_ids']]
+        previous = next((key for key, owned in reservations
+                         if key == identity or owned is order
+                         or (owned is not None and str(owned.identifier) == identity)), None)
+        if previous is None:
+            return False
+        tracked = self.strategy.get_order(identity)
+        if tracked is None or tracked.asset != order.asset:
+            return False
+        if getattr(tracked, 'strategy', None) != self.strategy.name:
+            return False
+        with self._lock:
+            self._remember(tracked, previous)
+            if order.asset != self.asset:
+                # Only the exact reserved logical entry may establish its real
+                # dated position. Another expiry/root is never inferred by name.
+                if (self.asset != self.requested_asset
+                        or getattr(self.requested_asset, 'asset_type', None) != 'cont_future'
+                        or position is None or position.asset != order.asset
+                        or float(position.quantity) <= 0):
+                    return False
+                self.asset = position.asset
+                self.state['position_asset'] = self.asset.to_dict()
+                self.state['position_closed'] = False
+            elif position is not None and position.asset == self.asset:
+                self.state['position_closed'] = float(position.quantity) == 0
+        return True
+
+    def _release_closed_asset(self) -> None:
+        with self._lock:
+            if self.state['position_closed']:
+                self.asset = self.requested_asset
+                self.state.pop('position_asset', None)
+                self.state['position_closed'] = False
 
     @property
     def exit_requested(self) -> bool:
@@ -260,9 +371,12 @@ class LongPositionProtection:
                 with self._lock:
                     if generation == self._observation_generation:
                         self.state['exit_requested'] = False
+                        self._release_closed_asset()
             return
         if held <= 0:
             self._cancel(stops)
+            if not active:
+                self._release_closed_asset()
             return
         stop = self.stop_for(position)
         if stop is None or not math.isfinite(float(stop)) or stop <= 0:
@@ -277,6 +391,7 @@ class LongPositionProtection:
         self._publish(self.strategy.create_order(self.asset, held, 'sell',
                       stop_price=stop, time_in_force='gtc'))
 ```
+
 <!-- generated-position-protection-owner:end -->
 
 Wire the same owner into the strategy: retain its plain state dictionary in `self.vars`, instantiate the helper once, call `reconcile()` at the start of every iteration and from partial/full-fill and canceled-order callbacks, and call `request_exit()` when an exit signal is accepted. Do not return early for a new-entry condition before reconciling existing risk. For a trailing price policy, retain its high-water state while any position or accepted exit remains; a submitted sell is not a flat position. Keep broker stop/gap constraints visible. Read the exact callback signatures from the installed supported API.

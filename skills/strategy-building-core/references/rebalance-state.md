@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # Finish accepted allocation work before declaring success
 
 Use `references/rebalance-example.py` as a complete, tested reference for an
@@ -11,7 +9,7 @@ a shorter controller. If an existing-file-only edit forbids a new helper, keep
 that boundary and integrate the same complete owner in the permitted file. Other account modes,
 shorting, leverage, fractional increments and explicitly required market orders
 retain their own supported execution contracts; this example does not restrict
-the platform or authorize changing the user's policy.
+the platform or authorize changing the customer's policy.
 
 The strategy still chooses when to rebalance and what the weights should be.
 Accept targets once for that signal generation. Run `reconcile()` on every
@@ -26,7 +24,7 @@ owns external work while callbacks queue a fresh observation and return. A new
 accepted target stops further submissions for the previous target, then reconciles
 its actual outstanding orders. This example assumes that owner controls the portfolio's
 orders. Integrate it into that owner; do not add a second independent publisher
-or ignore other outstanding cash obligations. Preserve the user's signal,
+or ignore other outstanding cash obligations. Preserve the customer's signal,
 ranking universe, weights, other exits and schedule.
 
 The supplied maximum buy price is the actual accepted order limit. Confirm that

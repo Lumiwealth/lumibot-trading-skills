@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ## Independent preparation reads
 
 Use the returned `files` manifest as current existence evidence after successful
@@ -23,7 +21,7 @@ the newest saved revision with every required readiness check intact.
 
 CRITICAL ACTION CONTRACT:
 - Durable provider-retry checkpoint: if the current turn retries a provider/model connection failure and durable context plus the existing plan say that the workspace and runnable revision were saved before the failure while first-smoke validation is the next incomplete item, this is a run-only continuation. Preserve the saved revision, call `start_backtest` on that newest revision over the first-test window, and record the returned external wait on the existing plan. Do not replay `create_strategy` or file edits merely because this is still the first build, and do not reinterpret the saved revision as a neutral starter after the plan recorded the implementation as completed. A file edit is justified only by concrete saved-code, backtest, log, or tool-error evidence of a defect; an incomplete first-cycle validation status is not code-defect evidence. If the durable facts conflict, inspect them and continue from the first incomplete checkpoint without duplicating external work.
-- When current context attaches a saved strategy/revision with `workspaceStatus="neutral_starter"`, that attached neutral starter is already the strategy workspace for this build, so do not call `create_strategy` again. The same applies when the context attaches a strategy with `workflowContext.firstCycle=true` (target `first_completed_filled_trade_backtest`): that attached strategy is the workspace BotSpot created for this build, so skip `create_strategy` and build into it. Build in the attached workspace with `get_file` -> `replace_file` -> `get_file`, using the attached ids and the new revision returned by the edit. Create or continue the visible plan around those actions, then start validation only after readback proves the starter was replaced by the complete user strategy.
+- When current context attaches a saved strategy/revision with `workspaceStatus="neutral_starter"`, that attached neutral starter is already the strategy workspace for this build, so do not call `create_strategy` again. The same applies when the context attaches a strategy with `workflowContext.firstCycle=true` (target `first_completed_filled_trade_backtest`): that attached strategy is the workspace BotSpot created for this build, so skip `create_strategy` and build into it. Build in the attached workspace with `get_file` -> `replace_file` -> `get_file`, using the attached ids and the new revision returned by the edit. Create or continue the visible plan around those actions, then start validation only after readback proves the starter was replaced by the complete customer strategy.
 - If the current context already has an attached saved strategy and the user asks to update, edit, fix, refine, or change "this", "attached", "current", or "saved" strategy, do not call `create_strategy`. Read the attached strategy's current file with `get_file`, edit that file, save a new revision, and read back the saved revision.
 - "Update the attached saved strategy so it buys/sells..." is not a first-build request. Even if the requested edit is simple, stay on the attached strategy/revision and use `get_file` -> `patch_file`/`replace_file` -> `get_file`. After loading this skill for that attached-edit branch, the next domain tool must be `get_file` unless a real file-access blocker appears. Do not call `create_plan`, `web_search`, `create_strategy`, `list_files`, or first-build market research first. A tool sequence of `load_skill` -> `create_plan` or `load_skill` -> `web_search` for an attached edit is invalid. A new workspace is valid only when the current user explicitly asks for a new/separate strategy.
 - If the current context already has an attached saved strategy/revision and the user only asks to start/run/backtest that current/latest/attached revision, this is a run-only turn. Do not create a plan, research, call `create_strategy`, or edit files just because there is no prior successful filled-trade backtest or because the user says "first smoke". Call `start_backtest` on the attached revision with the requested window, or the first-test window from `backtest-rescue` when none was requested, then record the returned external wait. The first-cycle rescue loop begins after the terminal hook if the run fails or completes with no trades.
@@ -60,7 +58,10 @@ When automation is requested, separate the cadence of deterministic polling,
 broker/order reconciliation, and time-window triggers from the cadence of an
 intelligent trading decision. Then choose ownership in this order:
 
-1. Ordinary hourly or daily intelligent decisions default to AI ownership.
+1. Rules that can be written down and that Python can do easily default to
+   plain Python, for stocks, ETFs, options, crypto and futures alike. Hourly or
+   daily decisions that need judgment or outside information (news, browsing,
+   documents) default to AI ownership. A vague ask gets ordinary Python rules.
 2. When decisions must react within seconds or normally occur more often than
    hourly, recommend Python ownership or a hybrid because full AI calls are
    slower and more expensive. One hour is guidance, not a hard validation rule,
@@ -83,24 +84,41 @@ with `record_external_wait_in_plan`. Never start the backtest first and then put
 `externalWaitId`, `externalId`, `waitReason`, or other external-wait-only fields
 inside a later `create_plan` call.
 
-For AI-owned or hybrid work, load `lumibot-ai-agents` before code work. Exact
-indicators, thresholds, quantities, and risk rules do not imply Python
-ownership; they become active Rules consumed by the AI-owned portion. Cadence
+For AI-owned or hybrid work, load `lumibot-ai-agents` before code work. Once a
+build is AI-owned, its exact indicators, thresholds, quantities, and risk rules
+become active Rules consumed by the AI-owned portion. Cadence
 and latency requirements do affect the recommendation as described above.
 `lumibot-api-reference`, indicator/charting guidance, and resource reads do not
 substitute for this focused skill load.
 
 
 
-AI-OWNED NEW-BUILD DEFAULT: For ordinary automation whose intelligent decision
-cadence is hourly or slower and which does not require fast reaction, including
-exact rules and requests that never mention AI, load `lumibot-ai-agents` and
-follow its AI-owned contract. For faster decisions or latency-sensitive work,
+AI-OWNED NEW-BUILD DEFAULT: For automation that needs judgment or outside
+information (reading news, browsing, reasoning over documents, rules the user
+cannot state) or that the user asks to be AI-powered, whose intelligent decision
+cadence is hourly or slower and which does not require fast reaction, load
+`lumibot-ai-agents` and follow its AI-owned contract. A request whose rules can
+be written down and that Python can do easily is built in plain Python instead,
+for any asset class, even when it never mentions Python. For faster decisions or latency-sensitive work,
 recommend Python or hybrid as described by the decision-owner gate; a confirmed
 frequent-AI choice remains allowed. Explicit Python, an existing Python
-strategy, or a user-chosen hybrid retains its chosen architecture. This
-override also applies to options and multi-leg requests, including AI iron
-condors and credit spreads, and to AI-only ORB or VWAP requests. Do not load
+strategy, or a customer-chosen hybrid retains its chosen architecture.
+MECHANICAL OPTIONS EXCEPTION: a standard option structure (iron condor,
+vertical credit or debit spread, butterfly, wheel, covered call, cash-secured
+put, calendar, straddle, or strangle) whose entry timing, strikes or deltas,
+expiry, size, and exits can be written down defaults to plain Python with
+`lumibot-options-helper` and its reference strategies, whatever its cadence:
+an AI-powered options backtest is about 100 times slower. A daily or weekly
+schedule is not a reason to make it AI-owned. Build such a structure AI-owned
+only when the user asks for AI or a rule needs judgment or outside information
+(reading news, browsing, reasoning over documents, or rules the user cannot
+state). AI-owned option builds stay fully available. Anything that makes
+intelligent decisions every few minutes is never AI-owned; use Python or a
+hybrid.
+The AI-owned default applies to options and multi-leg requests outside that
+exception, including AI iron
+condors and credit spreads the user asks for, and
+to AI-only ORB or VWAP requests. For those AI-owned builds, do not load
 `lumibot-options-helper`, and do not apply this skill's deterministic
 OptionsHelper, option-selection, order-construction, chart-instrumentation, or
 first-cycle simplification guidance to the generated strategy. After loading
@@ -120,9 +138,10 @@ agent loads the relevant skill after the asset becomes relevant, including
 when a broad mandate chooses an option at runtime. Pass the canonical sibling
 `rules.json` to `self.agents.create(..., rules_path=...)` so active rules are
 reloaded before every agent call. Use
-deterministic options guidance only when the user chooses Python-owned
-execution or explicitly requests a hybrid Python and AI design. Exact rules
-alone are not an architecture choice.
+deterministic options guidance when the mechanical options exception applies,
+when the user chooses Python-owned execution, or when the user explicitly
+requests a hybrid Python and AI design. Exact written-down rules point to plain
+Python unless the strategy also needs judgment or outside information.
 
 1. Read the user's actual request and preserve the strategy intent as closely as possible. Explicit design constraints are binding: if the user asks for a fully unrestricted trader, rejects risk caps/stop-losses, or otherwise states risk/universe/sizing posture, encode that mandate instead of arguing for safer defaults.
 2. For first builds that will immediately run a first backtest, research recent market conditions first using two to four focused web searches unless the user forbids web access.
@@ -158,11 +177,11 @@ item. Do not probe the research fixture and do not add a fallback plan item.
 
 Authoring expectations:
 
-- The saved revision must be real user-specific strategy code, not a cleaned prompt, shell, infographic, or placeholder.
+- The saved revision must be real customer-specific strategy code, not a cleaned prompt, shell, infographic, or placeholder.
 - Keep the code complete and runnable with imports, class definition, parameters, lifecycle hooks, trading logic, and the standard main harness.
 - Use documented LumiBot methods and entities from this skill bundle. Do not invent helper methods because they sound plausible.
 - For chartable strategies, add visible chart instrumentation using `add_line`, `add_marker`, and `add_ohlc` when OHLC bars are available.
-- Implement the user's rules exactly. Choose the first backtest window to fit the rules (see First test window in `backtest-rescue`); never reshape the rules so a short window trades, and never add fake fills, dummy orders, or backtest-only branches that bypass the user's real idea.
+- Implement the customer's rules exactly. Choose the first backtest window to fit the rules (see First test window in `backtest-rescue`); never reshape the rules so a short window trades, and never add fake fills, dummy orders, or backtest-only branches that bypass the user's real idea.
 - If the first edit is incomplete, read the saved file again and edit again. Do not try to one-shot everything when a plan audit shows missing strategy fidelity, missing chart artifacts, or missing first-smoke tradeability.
 - Every file edit creates a normal immutable revision. Use the newest revision returned by the file tool for the next file read or backtest.
 - Strategy, AI strategy, revision, backtest, and plan item identifiers are
@@ -279,37 +298,4 @@ call so every repeated identifier can be copied literally.
   and resolve the progression boundary in that same replacement. Do not probe
   `add_plan_item` with one parent id at a time.
 - A first-build plan should not be completed until the first smoke result has reached a terminal validated outcome, or the task is clearly blocked/cancelled for a reason other than a user choosing to delay paid validation. A no-auto-backtest preference is a waiting validation state, not a completed plan.
-
-# First-Build Strategy Flow
-
-The immediately preceding user request and clarification are already present
-in the active conversation. Do not call `search_conversation_history` to
-recover them during the same first-build workflow. Use the visible
-conversation, loaded skills, and successful tool results.
-
-Do not enter this first-build flow for attached/current/saved strategy edits. If the current request says "update/edit/fix/change the attached/current/saved strategy", return to the CRITICAL ACTION CONTRACT above and use the direct existing-file edit path.
-
-Use `create_strategy` plus file tools for new BotSpot LumiBot strategies, then start the required first-cycle smoke backtest.
-
-For substantial first-build work, create and maintain an active plan. The plan is the visible work plan for the user and the execution guide for the agent; it does not hide, enable, disable, or route tools. Use plan tools to keep the work current as you proceed. For any first-build that will run its first backtest, the plan must include a visible item before workspace/code work for researching recent market conditions. A typical first-build plan should cover: extracting the user's tradable intent and fidelity requirements, researching recent market conditions, creating the neutral strategy workspace, loading focused general skills, implementing the first real code pass, adding chart instrumentation when signals or trades are chartable, auditing the code against the request, starting the first backtest over the first-test window, and validating or rescuing the first backtest result. Starting the smoke and validating the smoke result should be separate plan items. Each item must include `completionCriteria`, for example: "Two to four focused recent-market searches are complete, source freshness is noted, and the build has a concise market-context takeaway plus concrete implementation implications." Update items as work starts and completes. If the work changes, add, remove, or mark plan items honestly instead of treating the original plan as fixed.
-
-For any new first-build turn with no attached/current/saved strategy edit target, call `create_plan` before `create_strategy` or before the first file edit. Then call plan tools before or after every major build action so the visible plan does not stay stuck at 0/N while tools are running. Use `update_plan_item` for one item with a required `target` object and a `patch` object; target by id when available, otherwise copy the complete discriminator shape exactly: `target: { "type": "position", "position": N }`. The abbreviated shape `target: { "position": N }` is invalid because it omits the required `type` discriminator. Resolve the current row first and start the next row only after that success. This includes `add_plan_item`: while another row is `in_progress`, add the new row as `pending`, never `in_progress`. For no-trade rescue, update the failed validation item with `update_plan_item`, then add follow-up rescue work with `add_plan_item` using `parentItemId` to reference the failed validation item when available, or use `replace_plan_items` to reconcile the whole visible list once. Mark the current item `in_progress`, mark finished items `completed`, mark external waits as `waiting`, attach the latest `revisionId` plus generic external-wait evidence such as `externalKind="backtest"` and `externalId=<backtestId>` when a tool returns one, and keep exactly one current item active unless the task truly branches. After a domain tool returns a real async id and `record_external_wait_in_plan` is visible, that helper is the required canonical post-start path instead of hand-assembling a completed current row plus new waiting row. Use `replace_plan_items` only when you need to reconcile the whole visible list in one ordered update, the helper is unavailable, or the helper rejected and you are correcting current plan state. Call `complete_plan` only after the first smoke backtest has reached a valid terminal result with at least one filled trade, or a real blocker is reported with the concrete blocker item blocked/waiting. Do not call `complete_plan` while the latest validation item has `outcome.status="unsuccessful"` or `outcome.status="partial"` and no later completed follow-up item references it. Do not skip the plan just because the work feels short; strategy creation is always substantial enough for a user-visible plan.
-For first-builds, the first tool call is `create_plan` before workspace creation or code edits.
-
-When `record_external_wait_in_plan` is visible and the plan already contains a distinct future validation item after the current item, pass that exact future item id or position as `waitingItemTarget`. Never use the current item's id as `waitingItemTarget`. The helper must update the existing validation row to `waiting`; it must not append a duplicate validation row. When supplying a complete new `waitingItem`, omit `waitingItemTarget` so the helper appends that new row after the current item. After the final validation item is completed successfully, call `complete_plan` before the final assistant answer; do not leave a 5/5 plan active.
-
-Never send multiple plan mutations in the same parallel tool batch. Plan item ordering and the single-active-item rule require one atomic multi-item mutation or sequential plan calls.
-
-Never send two separate plan mutations in one model action. A single ordered
-`update_plan_items` call may complete the current row and start the next row;
-wait for that one result before another mutation. If market
-research finishes with a partial outcome because a search source is
-unavailable, record that partial outcome on the existing research item and
-continue to the next existing item. Attach that existing next row to the exact research item with `parentItemId` or `dependsOnItemIds` when its partial outcome requires a follow-up; include that link in the same ordered transition. Changing status, evidence, or dependency links does not need a full-list replacement. Do not add a child plan item merely to restate a partial research outcome.
-
-Use Top Agent-style task discipline: status/tool streams show activity, but only plan tools mutate the visible plan. Do not batch plan completions at the end of the turn. After `web_search` returns usable current-market context, immediately mark the research item `completed` with a concise market takeaway, source freshness, and concrete build implications before `create_strategy`. Research is not complete if the takeaway does not say how it affects the first implementation, such as symbol choice, filter strictness, option expiry/liquidity handling, volatility/risk gates, smoke-window expectations, or rescue diagnosis. If research remains `in_progress`, resolve it successfully before touching any later row. Before marking any later plan item `in_progress`, `waiting`, `completed`, or `blocked`, every earlier active item must already be resolved. After `create_strategy` returns the neutral workspace, inspect the current row's completionCriteria. If it covers implementation/readback, workspace creation is evidence inside that row, not completion: keep it in_progress until all required files are saved and read back. If workspace creation has its own separate row, complete that row and start the already-existing implementation row with one ordered batch. Never reopen a completed workspace row or replace the full plan merely to record creation progress. After a successful user-specific edit returns a new `revisionId`/version and any required chart/API audit is done, mark implementation `completed` with that revision evidence. After `start_backtest` returns a `backtestId` plus a real `externalWaitId`, prefer `record_external_wait_in_plan` to complete the start-smoke/current edit item and move the existing validation item to `waiting` with `waitReason=waiting_for_external_event`, `externalKind="backtest"`, the returned backtest id, `externalWaitId`, and `revisionId`. If that helper is unavailable, use sequential single-item updates for existing rows or `replace_plan_items` when a new waiting row must be appended.
-
-For common first-build handoffs, use sequential `update_plan_item` calls for existing rows. After `create_strategy`, complete the workspace item, wait for success, then start implementation. After `start_backtest` returns a `backtestId`, use `record_external_wait_in_plan` when visible. The post-start plan mutation must mark the validation item `waiting` with `waitReason=waiting_for_external_event` and the same generic external-wait evidence before polling. Use `replace_plan_items` only if the whole visible list or a new follow-up row must be reconciled. Never run plan mutations concurrently.
-
-Creating the plan is the beginning of the build, not the answer. Do not stop after `create_plan`, do not return a cleaned prompt, and do not ask the user to confirm again. After `create_plan` succeeds on a first-build request, mark the recent-market-context item `in_progress`, run two to four focused `web_search` queries unless the user forbids web access, mark that research item completed when you have usable context and build implications, and only then continue with `create_strategy`, focused skill loading, file reads, file edits, and the required first-cycle smoke backtest. Prefer one `web_search(queries=[...])` call for the standard multi-angle market pass when useful. One broad combined web query is not enough recent-market research. Use distinct query angles such as broad market/index regime, exact symbols/assets/sector, volatility/Fed/macro/scheduled events, and recent catalysts/news where applicable. A turn that creates only a plan and then replies in prose is incomplete.
 

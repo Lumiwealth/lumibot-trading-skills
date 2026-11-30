@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: crypto-strategies
 description: Use for spot crypto, BTC/EUR, crypto quote assets, crypto symbol construction, and crypto first-cycle rescue work.
@@ -27,3 +25,8 @@ Rescue guidance:
 - Inspect logs for missing crypto data, symbol construction, and quote asset errors.
 - Preserve the requested signals, thresholds, warmups, sizing, risk, and option structure. Repair technical defects in data availability, indicator computation, API usage, and state handling. If a trading-rule change is necessary, propose the exact change and obtain user approval before saving it; a smoke trade is not permission to weaken the strategy.
 - If a specific pair truly lacks data, explain the exact pair limitation and offer a supported crypto pair.
+
+Perpetuals (`crypto_future`):
+- The symbol is the whole contract (`ETHUSDT`). The backtest wallet is its settlement coin: `quote_asset=Asset("USDT", asset_type=Asset.AssetType.CRYPTO)`, never USD.
+- Trend bots, long and short or long only: save `strategy-building-core:references/long-short-loss-limit-example.py` with settings instead of writing one.
+- A strategy cannot read the next funding rate. "Don't hold over funding" means flat before every funding time (00:00, 08:00, 16:00 UTC on most venues); say it closes before every one, paid or not, and gets back in after. Ready file: `strategy-building-core:references/templates/perpetual-trend.py` with `flat_before_funding_utc`.

@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # AI Trading Team Examples
 
 These examples are reference shapes, not rigid templates. Preserve the user's
@@ -14,8 +12,7 @@ shape, not their exact prompts. Both live in LumiBot's
 - `ai_trading_team_ray_dalio_idea_meritocracy.py`: growth, inflation and
   debt/liquidity researchers plus a `thoughtful_disagreement` critic, all
   without trading, then one `trader` that rebalances a diversified ETF basket
-  with plain-language rules ("hold at least three positions when risk is on",
-  SHV as ballast). Daily cadence; Python only creates and runs the agents.
+  with its own plain-language investment rules. Daily cadence; Python only creates and runs the agents.
 - `ai_trading_team_citadel_sector_pods.py`: five sector pods and a non-trading
   `risk_manager` critic, then one `portfolio_manager` that trades a 3+ sector
   ETF portfolio and must not go all-in on one sector.
@@ -23,7 +20,8 @@ shape, not their exact prompts. Both live in LumiBot's
 Both files still name an older model; new builds use the model marked
 (default) in CURRENT AI MODELS. Their long readiness and data-usage paragraphs predate
 LumiBot's runtime trading skills; new prompts keep only the strategy's own
-rules. `ai_iron_condor.py` (one agent plus a Python stop check) and the disclosure-following bots are not reference shapes yet.
+rules. `ai_iron_condor.py` (one agent plus a Python stop check) and the Nancy
+Disclosure-following bots are not reference shapes yet.
 
 ## Bull/Bear Leveraged ETF AI Trading Team
 
@@ -32,8 +30,8 @@ rules. `ai_iron_condor.py` (one agent plus a Python stop check) and the disclosu
   final portfolio manager.
 - Good fit when the user wants aggressive directional AI decisions and accepts
   leverage risk.
-- For AI-only builds, require max leverage exposure and repeat-order prevention
-  in the final trading agent's prompt.
+- For AI-only builds, preserve the customer's leverage mandate and assess
+  embedded leverage and correlated exposure; do not invent a numeric ceiling.
 
 ## Bull/Bear Large-Cap Stocks AI Trading Team
 
@@ -41,8 +39,8 @@ rules. `ai_iron_condor.py` (one agent plus a Python stop check) and the disclosu
 - Useful roles: bullish analyst, bearish analyst, earnings/news analyst, final
   trader.
 - Good fit when the user wants stock selection rather than ETF allocation.
-- Use a compact watchlist for first smoke tests; broad universes can be added
-  after the first successful backtest.
+- Use a compact watchlist only when the customer delegates the universe;
+  preserve an explicitly open universe during the first validation too.
 
 ## Ray Dalio Idea Meritocracy AI Trading Team
 

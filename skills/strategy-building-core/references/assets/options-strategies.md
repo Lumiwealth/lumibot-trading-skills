@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: options-strategies
 description: Use for US options, spreads, single-leg options, wheel, covered-call, cash-secured-put, and options first-cycle rescue work.

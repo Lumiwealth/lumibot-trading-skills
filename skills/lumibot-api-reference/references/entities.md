@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-entities
 description: Use when inspecting or editing LumiBot strategy code that creates assets, orders, positions, options, futures, or other entities.
@@ -212,7 +210,7 @@ option_asset = Asset(
     right=Asset.OptionRight.CALL
     )
 
-# Create a cryptocurrency asset object
+# Create a spot cryptocurrency asset object
 crypto_asset = Asset("BTC", asset_type=Asset.AssetType.CRYPTO)
 
 # Create a spot crypto pair by separating the base and quote assets.
@@ -227,11 +225,31 @@ bars = self.get_historical_prices(base_asset, 50, "hour", quote=quote_asset)
 last_price = self.get_last_price(base_asset, quote=quote_asset)
 order = self.create_order(base_asset, 0.001, "buy", quote=quote_asset)
 
-When repairing broken `BTC-USD` or `BTC/USD` strategy code, update the executable
+When repairing broken spot `BTC-USD` or `BTC/USD` strategy code, update the executable
 asset object, not just comments or `self.symbol`. A valid repair removes
 `Asset(self.symbol, asset_type=Asset.AssetType.CRYPTO)` when `self.symbol` is a
 pair string, creates separate base/quote assets, and passes `quote=quote_asset`
 to historical price, last price, quote, and order calls that need the pair.
+
+# Perpetuals are contracts, not spot base-coin assets. Preserve the provider's
+# full contract identifier and actual quote/settlement terms. For example,
+# Binance USD-margined ETH uses ETHUSDT and a USDT settlement wallet:
+perp_asset = Asset("ETHUSDT", asset_type=Asset.AssetType.CRYPTO_FUTURE, leverage=3)
+settlement_asset = Asset("USDT", asset_type=Asset.AssetType.CRYPTO)
+# Pass quote_asset=settlement_asset to both the strategy's backtest and live
+# constructor. Do not keep the spot USD default or reduce the contract to ETH.
+# Other venues and inverse contracts have different native identifiers,
+# contract sizes and settlement currencies. Use broker.get_asset(native_symbol)
+# and its contract_spec where available; order quantity may be contracts rather
+# than coins. Do not force every contract into this example's USDT wallet.
+
+For Binance archive-backed history, published files cover complete UTC days.
+A New York date-only end can require bars from the following UTC day. When the
+customer supplied no dates, choose a fully covered short smoke period and state
+the actual dates; after a coverage error use its actual last available bar to
+choose a covered end in the backtest timezone. Preserve explicitly requested
+dates and report missing coverage. Never repeat an unchanged failed window,
+substitute spot candles, or present stale bars as current prices.
 
 # Create a forex asset object
 # NOTE: `Asset` does NOT accept an `exchange=` kwarg. If you need to route a request to a

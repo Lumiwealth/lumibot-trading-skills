@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-chart-indicators
 description: Use when LumiBot strategy code needs charted indicators, plotted lines, trade markers, OHLC visualizations, or missing backtest indicator graph debugging.

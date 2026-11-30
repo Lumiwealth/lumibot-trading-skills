@@ -1,9 +1,9 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Reference source to include inside a fixed-rule strategy, not an SDK import.
 
 The caller owns signal timing and target selection. This owner finishes accepted
 allocation work between signal dates, using actual positions and confirmed cash.
+Run the strategy hourly (sleeptime "1H"), even for a weekly rebalance: the buys
+that follow confirmed sells then land the same day, not at tomorrow's daily run.
 """
 import math
 from typing import Any, Callable
@@ -164,11 +164,6 @@ class AllocationReconciler:
             cancel = [order for order in active
                       if str(order.identifier) not in self.book["cancel_requested"]]
             if replacing:
-                for order in active:
-                    key = str(order.identifier)
-                    if key not in self.book["cancel_requested"]:
-                        self.book["cancel_requested"].append(key)
-                        cancel.append(order)
                 self.publishing = True
         if replacing:
             try:

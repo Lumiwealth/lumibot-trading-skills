@@ -3,43 +3,26 @@ name: strategy-building-core
 public-name: lumibot-strategy-building
 visibility: public
 title: "Building LumiBot Strategies on BotSpot"
-description: "Use as the main direct-edit strategy-building skill for new BotSpot strategies and substantial strategy rewrites. Choose the decision owner first, preserving explicit architecture choices and the ordinary hourly/daily AI-owned default. It owns the build, plan, validation and final handoff. A fast Python/hybrid recommendation explains avoided AI round-trip latency and credit use. Load supported LumiBot API references only as needed."
+description: "Use as the main direct-edit strategy-building skill for new BotSpot strategies and substantial strategy rewrites. Choose the decision owner first, preserving explicit architecture choices and the Python-first default for mechanical builds. It owns the build, plan, validation and final handoff. A fast Python/hybrid recommendation explains avoided AI round-trip latency and credit use. Load supported LumiBot API references only as needed."
 ---
 > PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
-## Loading this same guide in different clients
-
-This canonical file is used internally and externally without rewriting. In
-clients with native skills, use the advertised skill-loading and resource tools;
-these may be named `load_skill` and `load_skill_resource`. In the BotSpot MCP,
-use `skills` with action=list or action=get. The frontmatter's `name` is the
-canonical skill identity and `public-name` is its compatible MCP discovery name.
-For a qualified canonical resource identity, use that public-name as MCP name
-and pass the unchanged relative reference path. Native resource tools use their
-advertised resource identities. Discover the actual tools before calling them;
-a tool name in an example does not install that tool in another client.
-
 # Strategy Building Core
 
-Choose the decision owner before writing the first file. Ordinary hourly/daily
-new builds default to AI-owned decisions, even when the user describes exact
-indicators without saying AI. Load `lumibot-ai-agents`: exactly one agent may
-trade and one or more useful research/planning agents cannot trade. Run the
-roles needed for a decision, with fresh evidence for new setups and relevant
-dated research available for management. Quiet monitoring is not a decision
-cycle. Preserve an explicit Python/hybrid choice and use the
-cadence/latency decision rules below for faster signals. A no-auto-backtest
-preference changes validation permission, not this architecture choice.
+Choose the decision owner before writing the first file. New builds whose
+rules can be written down and that Python can do easily default to plain
+Python, for any asset class, even when the user never says Python. AI-owned
+decisions are for strategies that need judgment or outside information, or
+when the user asks for AI. Company numbers (revenue growth, P/E, debt, margins)
+are built in, so a screen on them is Python. For AI-owned builds load `lumibot-ai-agents`: exactly one agent may
+trade, research/planning agents cannot trade, and every configured agent runs
+each trading iteration. Preserve an explicit Python/hybrid choice and use the
+cadence/latency decision rules below for faster signals. A request mixing a
+calculable step with a judgment step (rank 500 stocks, AI reads news on the top
+5) is hybrid: load `lumibot-ai-agents` and copy its shortlist example.
 
-Choose observation frequency separately from model frequency. A request to keep
-watching risk while conserving AI credits requires a reachable observation and
-management path between scheduled research decisions. Reducing the whole bot
-to one daily call removes that path; disclosing the weaker behavior does not
-fulfill the request. Load `lumibot-ai-agents` and its
-`references/event-driven-attention.md` before choosing that design. Cheap
-observations may wake the sole trader on AI-selected changes; Python must not
-become the signal, sizing or order owner. An explicitly scheduled daily/weekly
-strategy without intraday protection remains valid on that schedule.
+Select trading sessions separately from `self.sleeptime`. For continuous crypto,
+call `self.set_market("24/7")` in `initialize`, unless the customer restricts
+hours. Preserve venue calendars and requested sessions for other instruments.
 
 ## Complete the current customer workflow
 
@@ -50,20 +33,21 @@ code and coherent Rules, read both from the final revision, then call
 settings. Do this before the final answer; the customer need not ask to test again.
 Explicit save-only/do-not-backtest instructions and disabled automatic-backtest
 preferences take precedence. A standalone edit without a backtesting workflow
-finishes after save and readback unless testing was requested or an unfinished
-first-build/rescue task requires it. A no-trade result never authorizes changing
-the customer's signal merely to manufacture fills. A prior run validates only
-its own revision, never the newly edited one.
+finishes after save, readback and the available `review_strategy_change` review;
+resolve supported in-scope findings and review any further saved edit. A backtest
+is required when requested or for a first build or rescue; "fix it" for broken
+or non-trading behavior is a rescue. A no-trade result never authorizes changing
+the customer's signal merely to manufacture fills, but code contradicting the
+strategy's stated rule is the bug: on "fix", fix it, rerun, say what changed.
+A prior run validates only its own revision.
 
 ## Record the accepted requirements
 
 RULES LEDGER CONTRACT: User-authored strategy behavior is durable by default,
-even when the user never says `rule`, `remember`, `lasting`, `always`, `add`,
-or `remove`. Entry and exit conditions, symbols and universes, indicators and
+even when the user never says `rule` or `remember`. Entry and exit conditions, symbols and universes, indicators and
 timeframes, sizing and risk, order placement, cadence and frequency, options
 construction and delta/DTE/premium constraints, holding behavior, and explicit
-allowed or forbidden actions belong in `rules.json`. Load `strategy-rules`, when
-it is advertised by the connected client, for
+allowed or forbidden actions belong in `rules.json`. Load `strategy-rules` for
 ledger shape, create/edit/disable history, readback, exact backtest review, and
 mixed-turn precedence. Follow that contract on every strategy build or edit,
 including requirements embedded in advice, result discussion, backtest
@@ -71,23 +55,25 @@ requests, rescue, and AI-only work. Keep executable behavior and the Rules
 ledger aligned in the same conversational edit. A manual Rules-tab save is a
 ledger-only operation and does not authorize a Python edit.
 
-Discover guides and tools from the connected client's actual catalogue. Some
-workflow guides named here are available only in particular clients; connecting
-the public MCP does not install private guides or add unadvertised tools. If a
-named guide is unavailable, use the advertised file/Rules tools' schemas and
-descriptions, preserve the existing valid ledger and its unrelated intent, and
-read back the final revision. Do not repeatedly request an absent guide, invent
-its contents or treat missing optional teaching as permission to omit the user's
-requirements. If an actual required operation is unavailable, report that exact
-capability gap while completing supported work.
-
 For a behavior edit with existing Rules, make the task's completion criterion
 cover both the executable change and the matching active Rule interpretation.
-"Only change this setting" does not mean leaving its operative Rule at the old
-value. After the code save, read Rules from that returned revision, reconcile
+"Only change this setting" still updates its operative Rule. After the code save, read Rules from that returned revision, reconcile
 the requested intent while retaining original quotes and history, then read
-both saved files from the final revision before validation. A code-only readback
-does not establish that the requested behavior is coherently saved.
+both saved files from the final revision before validation.
+
+## Read the request literally
+
+- Trade exactly the instrument named: "nq" is NQ, not MNQ. Offer a smaller stand-in in the reply; never swap.
+- "Gets above", "crosses", "breaks", "drops below" are events: enter once when it turns true, again only after it turned false or the position closed and it fires anew. "Add once" is one add per position.
+- "N more" adds to the current value: a 3-candle wait plus "two more" is 5.
+- Hours or days rules ("first hour", "no fridays") limit entries only; exits and stops act any time.
+- "Faster without changing what it does": same trades, less work. Check once per signal bar (sleeptime = that bar size; checking more often is not part of the rules) and ask once per check for only the bars used; removing a duplicate call alone is not faster.
+- A number the customer gave (count, length, percent, level) is a `parameters` entry read with `self.get_parameters()`, never typed into the logic.
+- Session levels (opening range, session high) use every bar of that session: compute once, keep in `self.vars` for the day.
+- A dollar loss limit sets size and stop together: quantity x stop distance = the limit, stop resting from entry; with leverage, size to about 90% of the maximum.
+- "Hold N" or "rotate between" splits the money across N holdings (equal parts by default, said in the reply), checking cash before each buy; never all cash into the first pick.
+- A scalp or day-trading default has a resting stop, a target, a daily trade cap and stated hours.
+- Keep the order type the request implies ("buy when it breaks" is a market or stop entry). Fix a size or cap overshoot by resizing, never with a limit order that may not fill.
 
 ## Select the execution owner before writing order logic
 
@@ -96,36 +82,42 @@ that state owner, rather than as an optional lookup after a failed run. Keep an
 existing equivalent owner when it already satisfies the requirements. A narrow
 parameter edit does not authorize replacing unrelated working mechanisms.
 
-An expressly requested optimization still requires a saved implementation, with
-its existing trading policy preserved. The coherent implementation may change
-producers and their consumers together when necessary for that optimization;
-that is different from changing entry, exit, sizing or scheduling requirements.
-Read the supported API contract, complete the bounded change, and inspect its
-saved result. The need to coordinate several methods is not itself a capability
-blocker or a reason to stop after describing the work. Report a concrete
-unavailable dependency when one actually prevents the requested change.
+An expressly requested optimization ("make it faster") is a saved change that
+keeps entry, exit, sizing and stops.
+The coherent implementation may change producers and their consumers together;
+coordinating several methods is no reason to stop after describing the work. Report a concrete unavailable
+dependency when one actually prevents the requested change.
 
-For a simple long-position full exit, load `references/protective-position-example.py`
-when an equivalent lifecycle is absent. Its minimal full-exit loop reconciles
-accepted orders before position/signal branches, even without a stop-loss policy.
-Connect the complete owner with no stop policy rather than inventing a stop or
-leaving an unused helper. Preserve another valid order/account policy.
-
-For Python strategies, preserve each requirement's timing: daily entries do not
-turn a protective stop into a daily close check. Before implementing protection,
-load `references/protective-position-example.py`. A requested loss stop defaults
-to standing position protection unless the user explicitly chooses a
-periodic/close-only exit; disclosing a weaker daily check does not change that
-request. It connects standing stops to
-whole-position fills, callback/iteration reconciliation, and retained accepted
-exit intent. Connect actual entry-fill callbacks or supported broker-native
-protection so the first filled quantity is protected then, rather than waiting
-for tomorrow's entry iteration. Loading the helper without that integration
-does not implement protection. Adapt its stop-price policy without changing
-signals or sizing.
-For requested trailing protection, also load `references/trailing-stop-policy.py`
-and `references/patterns/breakout-strategy.md`: retain the accepted stop as well
-as the favorable-price reference so a wider volatility distance cannot loosen it.
+Simple signal bots (one asset, signal in and out, market orders): copy
+`references/simple-signal-bot-example.py`. Check the position, submit one order
+and let LumiBot track it; request native bar sizes instead of resampling minute
+bars. A requested stop or target is one bracket/OTO order sent with the entry
+and resting at the broker, never a price check in the loop (live bots sleep
+between runs). A daily loss limit also closes the open position. Add no order
+reconciliation machinery to these bots.
+Scanners scan a real universe: copy `references/stock-scanner-example.py`
+and save `strategy-building-core:references/sp500_universe.py` beside it with
+`create_file(sourceResourceKey=...)`; never a
+hand-picked list.
+A basket or the strongest few of a list: copy
+`references/basket-rotation-example.py`.
+Biggest companies or a screen on company numbers: copy
+`references/top-market-cap-example.py` or
+`references/fundamentals-screen-example.py`; never type counts or caps. The universe is a list of tickers, never an index name.
+Long and short, leverage, or a dollar loss limit: copy
+`references/long-short-loss-limit-example.py`. Futures Supertrend:
+`references/futures-supertrend-daily-loss-example.py`. Supply/demand zone
+retest: `references/templates/zone-retest.py`. Save with
+`replace_file(sourceResourceKey=..., parameters=...)`.
+Load `references/protective-position-example.py` and the order-quantity and
+order-operation references only when the request needs them: limit or stop
+entries that can sit unfilled, partial fills, scaling in or out, multi-leg
+options, rebalancing many positions, orders the bot did not place, or an
+explicit ask. Then wire their fill, cancel and retained-exit handling in full.
+Send a trailing stop as a resting broker order:
+`create_order(asset, qty, "sell", trail_percent=0.03)` (a fraction; 3 is 300%)
+or `trail_price=`. Only a volatility-sized distance or a broker without
+trailing orders needs `references/trailing-stop-policy.py`.
 Reconcile partial fills, canceled/rejected orders and existing positions. Run
 risk and accepted exits before entry-only returns; a pending entry cannot bypass
 an exit. Cancel conflicting entries when policy requires cash, and confirm
@@ -134,9 +126,8 @@ unfinished market exits rather than canceling/recreating them each iteration.
 A later market sell based on yesterday's low is not a stop fill at the threshold.
 Preserve broker/gap constraints and disclose actual data/fill-model limits.
 
-- Before implementing portfolio order reconciliation, load `references/rebalance-state.md` and `references/rebalance-example.py`. The complete example separates accepted target generations, confirmed sales, bounded purchases and actual completion; adapt its configurable policy without changing the user's allocation.
-- A target allocation is not spendable cash. For a rebalance, retain the target and outstanding order identities until fills and actual positions reconcile. A weekly/monthly signal schedules new targets; it must not prevent finishing an already accepted rebalance between signal dates. Submit reductions first, then calculate remaining buys from confirmed available cash, existing holdings and still-active orders without counting the same reservation twice. Include fees and execution-price movement: spending every dollar at an earlier signal close can borrow at the eventual fill. Use supported price-bounded execution when an unbounded market fill cannot respect the cash ceiling. Preserve the user's weights, universe and cadence; do not hide an execution shortfall by changing their allocation or enabling margin.
-
+- Only when rebalance orders can sit unfilled or fill in parts, load `references/rebalance-state.md` and `references/rebalance-example.py` and adapt its policy without changing the customer's allocation.
+- A target allocation is not spendable cash. For a rebalance, retain the target and outstanding order identities until fills and actual positions reconcile. A weekly/monthly signal schedules new targets; it must not prevent finishing an already accepted rebalance between signal dates. Submit reductions first, then calculate remaining buys from confirmed available cash, existing holdings and still-active orders without counting the same reservation twice. Include fees and execution-price movement. Preserve the customer's weights, universe and cadence; do not hide an execution shortfall by changing their allocation or enabling margin.
 
 
 For a daily **filled-entry** limit, changing a resettable submission counter is
@@ -144,7 +135,7 @@ not the complete repair: yesterday's pending order can first fill today. Before
 editing this mechanism, load `references/entry-fill-allowance.py`. Reserve new
 entry intent before publication, retain every unresolved attempt across session
 reset, and count its first execution once, including partial fills and retries.
-Keep submission/attempt limits distinct when that is what the user requested.
+Keep submission/attempt limits distinct when that is what the customer requested.
 The helper counts entries only; preserve position sizing and order-quantity
 reconciliation. Connect the selected pattern to actual submission, partial/full
 fill and terminal-order paths before launching verification. Merely loading it,
@@ -163,7 +154,7 @@ as a conservative upper bound; disclose that bound instead of inventing a date
 or permanently consuming every future session's allowance.
 
 
-## Preserve the user intent across files
+## Preserve the customer intent across files
 
 For an existing strategy, add the requested behavior to its existing working
 state owner before considering a replacement. If a new exit condition can set
@@ -206,34 +197,25 @@ Use the successful code mutation in this request as evidence of what you changed
 A common sequence is: read code A -> save code B -> save Rules C. The C-versus-B
 analysis can truthfully say code did not change in that last save, because
 B already contains the change made during this request. It does not mean the
-code was unchanged from A. For the user, lead with the saved behavior and
+code was unchanged from A. For the customer, lead with the saved behavior and
 what validation actually ran. Do not claim that code was already present or
 left unchanged when your own successful mutation added it.
 
-When explaining an edit, compare the final saved behavior with the starting revision read before this request's first mutation. A later readback of your own edit does not mean the behavior already existed. Describe that behavior as added or changed in this request; use "already present" only when the starting file actually contained it. The final readback verifies what is saved, while the starting read and successful mutations establish what changed. Keep the explanation short and distinguish saved changes from tests actually run. For a narrow edit, report the requested saved behavior, validation and material limitations. Do not restate unrelated Rules just to expand the handoff. When a constraint is relevant, minimums remain minimums and preferences remain preferences; do not weaken a required bound into a preference or promote a preference into a guarantee.
+When explaining an edit, compare the final saved behavior with the starting revision read before this request's first mutation. A later readback of your own edit does not mean the behavior already existed. Keep the explanation short and distinguish saved changes from tests actually run. For a narrow edit, report the requested saved behavior, validation and material limitations. Do not restate unrelated Rules just to expand the handoff. When a constraint is relevant, minimums remain minimums and preferences remain preferences; do not weaken a required bound into a preference or promote a preference into a guarantee.
 
-For a behavior edit that saved more than one file, retain the original code revision id from the first read. Finish with a consecutive comparison readback: read the code from the original request-start revision, then the final shared revision, and read final Rules. Perform no mutation between these comparison reads. This places the actual starting and saved behavior together for the handoff; a later Rules-only revision analysis compares only its immediate parent. It cannot establish that code was unchanged across the request. Report the verified saved behavior and preserved constraints; do not copy a single-save analysis's retrospective claim into the user reply.
+For a behavior edit that saved more than one file, retain the original code revision id from the first read. Finish with a consecutive comparison readback: read the code from the original request-start revision, then the final shared revision, and read final Rules. Perform no mutation between these comparison reads. This places the actual starting and saved behavior together for the handoff; a later Rules-only revision analysis compares only its immediate parent. It cannot establish that code was unchanged across the request. Report the verified saved behavior and preserved constraints; do not copy a single-save analysis's retrospective claim into the customer reply.
 
 ## Select bounded indicator history
 
 For ordinary built-in moving averages, use the matching built-in and its positive offset for the previous observation. Do not wrap ordinary built-in SMAs in a custom indicator merely to return current and prior values. In LumiBot 4.6.32, `self.indicators.sma(asset, length=N)` requests its finite window; `self.indicators.sma(asset, length=N, offset=1)` includes the prior observation. Recursive/custom calculations retain their broader initialization contract; a period alone does not justify truncating them. Preserve completed-bar timing, corporate-action adjustment and genuinely required missing-data checks. A repeated missing-session occurrence count is not the number of distinct missing sessions: inspect the actual dates, requested length and worker version before diagnosing it.
 
 For a new build, hasStrategy=false means no workspace exists. After the required
-research/plan, call create_strategy before get_file or list_files. Omit optional
-file selectors only once an attached or newly created workspace actually exists;
-an empty file inventory call cannot discover an uncreated workspace.
-Wait for successful workspace creation before issuing any dependent file call;
-`create_strategy` and `list_files`/`get_file` cannot share a parallel tool batch.
+research/plan, call create_strategy before get_file or list_files.
 
 Before starting validation, finish the saved-file readback and mark the actual
 implementation plan item completed. Then start the backtest; only its returned
 wait can complete the start item and put validation in waiting. Do not complete
 a later plan row while an earlier implementation row is still in progress.
-For a backtest of the current workspace's newest saved files, omit the optional
-revision selector so the tool resolves the current conversation revision. An
-explicit historical/different revision remains allowed when actually requested.
-Every saved file, including Rules, advances the revision; an earlier main.py
-save is not necessarily the newest complete workspace.
 
 For an authorized implementation or edit request, finish the smallest coherent
 saved change before ending. Describing a needed refactor or inspecting source
@@ -250,10 +232,10 @@ Use this order in the final handoff, even when validation is queued:
    "The signal/order path uses Python to avoid an AI model round trip and
    per-call credit use." A statement that Python is deterministic or polling is
    fast does not explain that choice.
-2. State the saved behavior verified in the latest readback, using its product
-   revision card rather than manually copied UUIDs.
+2. State the saved rules in plain words: entry, exit or stop, symbols, size.
+   Use the revision card, not copied UUIDs. For an edit: one line per change asked for, and that everything else is unchanged.
 3. State the actual validation status and relevant feed/broker limitations.
-   Waiting for capacity is not a test result and does not replace the first line.
+   Waiting, or a test that could not run, is one closing sentence, not the reply.
 
 Broker and scheduling latency are separate from AI model round-trip latency.
 The first handoff line must explain the decision owner, rather than substituting
@@ -277,12 +259,8 @@ when the code still permits it. This scoped request does not remove live support
 from an ordinary strategy whose user authorized that capability.
 
 
-Use the actual declared file-tool schema. When strategyId and revisionId are required, copy both from the latest successful owned workspace result, including for Rules writes. A schema that permits the current attached target to resolve them remains supported; never invent or shorten either identifier.
 
 
-Before file tools, resolve an existing owned strategy/revision or create the
-requested new workspace with create_strategy. An unbound new conversation has
-no files to list yet; list_files/get_file cannot discover an unspecified target.
 After start_backtest, copy the COMPLETE returned externalWaitId unchanged into
 record_external_wait_in_plan. It is distinct from backtestId; never reconstruct
 it by combining UUID segments. Bind that exact returned wait to existing plan
@@ -293,8 +271,7 @@ Before saving files, distinguish an empty file from an absent file. BotSpot's
 neutral starter already contains `main.py` and an empty `requirements.txt`.
 Read and replace that existing requirements file with its fresh edit handle;
 never use `create_file` for it. Discover any other missing path before creating
-it. After saving one file, refresh the next file's read/handle from the newest
-revision rather than reusing a stale cross-file handle.
+it.
 
 
 ## Preserve the execution contract in saved code
@@ -360,236 +337,40 @@ an atomic transition, or resolve the current row then add_plan_item with a neste
 item object. Copy the returned new identity before updating it. Creation,
 saving, validation start and terminal validation are different outcomes.
 
-## Cash-bounded stock entry and complete exits
+## Load only the workflow needed now
 
-For new Python cash-only entries or an authorized execution repair, use the complete supported pattern below. Preserve an explicitly requested order policy and unrelated behavior in a narrow edit; do not convert an existing strategy merely to copy an example. Disclose the chosen execution-price and fee assumptions.
+The common requirements above apply to every creation and edit. For a narrow
+setting edit, use this core and `strategy-rules`; do not load an entire build
+workflow merely to change one setting. Read a focused reference when its
+workflow applies or a specific implementation fact is missing:
 
-- A submitted sell is not available proceeds. Reconcile confirmed fills, remaining positions and refreshed cash before spending its proceeds; an iteration boundary alone does not confirm settlement.
+- New strategy: `references/first-build-workflow.md`.
+- Substantial existing-code edit or repair loop: `references/existing-edit-workflow.md`.
+- Cash sizing and complete exits: `references/cash-and-exits.md`.
+- Marketplace and dependency preparation: `references/build-preparation.md`.
+- Independent preparation, data and API setup: `references/preparation-reads.md`.
+- Extended US equity hours: `references/extended-hours-workflow.md`.
 
-- Before marking allocation/sizing Rules verified, inspect the executed run's minimum cash, fees, order lifecycle and remaining positions with the available artifact tools. Successful completion, positive returns or a code-only Rules review cannot establish cash correctness. Negative cash without authorized borrowing is a mismatch to investigate and repair on the saved revision; do not call that Rule PASS or silently add a deposit.
+These are complete workflow resources, not a checklist to load in every turn.
 
-For an unleveraged stock/ETF strategy, a prior signal close is not the next
-market fill price. Even a fee allowance or small cash buffer cannot guarantee
-that a market order fits cash after a gap. Use an execution price bound when
-appropriate, or a documented broker-native cash amount order if supported.
-Do not silently change an explicitly requested market-order policy. Disclose a
-chosen limit-entry policy and its unfilled-order risk; never use a future close.
+## Supported implementation references
 
-This complete example submits a whole-share DAY limit order within a verified
-cash budget and configured fee upper bound. Supply a valid exchange price/tick,
-fee rate and total fixed-fee bound for the entry. Do not invent zero fees.
-`spendable_cash` already reflects the requested allocation and unresolved buy
-commitments not yet deducted by the broker; do not double-reserve an amount the
-broker has already deducted. Unconfirmed sell proceeds are not spendable cash.
-Reconcile existing orders for this asset before calling it. The example does
-not own signal conditions, allocation decisions or the order lifecycle.
+The implementation catalog has one owner: `lumibot-api-reference`. Use its
+existing `load_skill_resource` references for the specific API fact needed by
+this build or edit. The core workflow does not embed a second copy of those
+references. Preserve the customer's architecture and requirements while using
+the supported API; a reference example is not permission to change their rules.
 
-```python
-from decimal import Decimal, InvalidOperation, ROUND_FLOOR
+- File/class shape: `references/strategy-structure.md`.
+- Historical bars, price methods, orders and positions: `references/methods-properties.md`.
+- Fills, partial fills, cancellation, restart and reconciliation: `references/lifecycle-methods.md`.
+- Asset/contract identity and base/quote pairs: `references/entities.md`.
+- A reusable implementation pattern: `references/examples.md`.
+- Fast cancel/hedge deadlines: `references/fast-order-management.md`.
 
-
-def submit_cash_bounded_entry(strategy, asset, *, spendable_cash, limit_price,
-                              percent_fee, fixed_fee_bound):
-    try:
-        balance, budget, price, fee_rate, fixed_fee = (
-            Decimal(str(value)) for value in (
-                strategy.get_cash(), spendable_cash, limit_price,
-                percent_fee, fixed_fee_bound,
-            )
-        )
-        if (not all(value.is_finite() for value in (balance, budget, price, fee_rate, fixed_fee))
-                or price <= 0 or fee_rate < 0 or fixed_fee < 0):
-            raise ValueError("Invalid cash, price or fee evidence")
-    except (InvalidOperation, TypeError, ValueError):
-        strategy.log_message("Entry not submitted: cash, price or fee evidence is unavailable or invalid.")
-        return None
-    available = min(balance, budget)
-    quantity = int(((available - fixed_fee) / (price * (1 + fee_rate))).to_integral_value(rounding=ROUND_FLOOR))
-    if quantity <= 0:
-        return None
-    order = strategy.create_order(asset, quantity, "buy", limit_price=float(price), time_in_force="day")
-    return strategy.submit_order(order)
-
-
-def submit_full_exit(strategy, asset, *, unresolved_orders):
-    if unresolved_orders:
-        return None
-    return strategy.close_position(asset)
-```
-
-Keep unfilled and partially filled order IDs until their state and remaining
-position are reconciled. A cancel request, `is_active() == False`, or a submitted
-exit does not establish completion. Preserve accepted exit intent across a
-rejection, partial fill or restart; reconcile the actual remaining quantity
-before another submission. Scope this to the affected risk unit, not unrelated
-symbols. For deadlines and callbacks, use `lumibot-api-reference` resource
-`references/fast-order-management.md`. For a duplicate-order repair, load this
-skill's `references/order-operation-ownership.md` before editing. Trace every
-callback, polling, fallback and queue continuation path, and repair their shared
-preparation/publication/completion owner. Preserve valid remaining legs and the
-next independent entry; a callback-only guard or a lock only in submit_order
-leaves queued duplicate work alive. Read back the complete causal repair.
-
-For partial/canceled hedge replacements or late/repeated executions, load this
-skill's `references/order-quantity-accounting.md` and
-`references/order-quantity-example.py` before editing. Track the original
-entry's obligation across ALL attempts, including retired orders; an account
-position is not proof of this entry's executed quantity. Newly reported old
-fills can require canceling and resizing a live replacement. Preserve the next
-independent entry and every unrelated trading policy.
-
-After several writes, use the LAST successful mutation/readback as the saved
-revision. Report the saved behavior and use the product's structured revision
-card for its identity. Omit manually transcribed revision UUIDs and display
-versions from the final prose; an earlier base or intermediate revision is not
-the saved result. Copy exact returned IDs only where a tool requires them.
-If a text patch fails because its old fragment is missing, inspect the current
-saved method. The desired behavior may already exist from an earlier write.
-Keep that verified revision if so; otherwise repair the missing requirement
-using current unique context. Do not claim a failed patch itself was saved.
-
-The full-exit helper deliberately delegates quantity and closing side to the
-supported API; never replace a fractional position with `int(position.quantity)`.
-
-Before claiming an unleveraged backtest is correct, inspect its actual minimum
-cash, submitted orders, fills and remaining positions. When reporting a sizing
-or allocation change, distinguish the requested target or cap from actual filled
-exposure and residual cash. Disclose material differences from rounding, fees,
-unfilled orders or execution prices; a configured percentage is not a measured
-holding. Keep the explanation concise and grounded in the executed run.
-Positive ending cash and
-a completed engine status do not excuse an earlier overdraft or abandoned exit.
-Repair and retest the same requested rules; never mask debt with `adjust_cash`,
-fake deposits or a changed signal. Inspect the returned artifact inventory and
-schema before claiming a required historical input is missing. These Python
-examples are for fixed-rule strategies, not controllers around AI-owned trading.
-
-The conversation already has a data-provider default. Do not call
-`set_data_provider` merely to select or reselect `botspot_auto`. Call it only
-when the user explicitly requests a different provider or a tool result proves
-that the configured provider must change. Provider selection is not a
-first-build prerequisite.
-
-After `start_backtest` returns a real `externalWaitId`, call
-`record_external_wait_in_plan` before any `update_plan_item`,
-`replace_plan_items`, status poll, retry, or assistant text. Do not try to mark
-an item waiting directly. Pass the returned `externalWaitId` with the plan
-targets; omit optional external/revision identity assertions. The helper
-resolves and validates the exact backtest and revision from the owned stored wait.
-When the plan has separate launch and result-review rows, pass BOTH selectors:
-`currentItemTarget` is the unfinished launch row, `waitingItemTarget` is the
-later result-review row. The helper completes launch and waits on review in one
-mutation. For one combined launch/review row, use that same row for both targets.
-Copy selector objects from the latest active plan; do not leave an earlier launch
-row pending while trying to attach the wait only to a later review row.
-
-Use this as the main direct-edit strategy-building skill for new BotSpot strategies and substantial strategy rewrites.
-
-## Marketplace First
-
-Marketplace first. As the first step of a new strategy build, before research, a plan, or `create_strategy`, search the BotSpot Marketplace with `marketplace_strategies(action="list", query=...)` using 2 to 4 plain key words from the request (tickers, the rule, an investor or data-source name). Skip it only when the user explicitly asks to build from scratch, is editing an existing strategy, or already picked a listing. When listings closely match, do not create anything in that turn: read the best one with `action="get"` (if several fit, name up to three, best first), then answer in a few short lines with the listing name and `marketplaceUrl`, one line on what it does, what the publisher shares, and any API key the user must supply (for a `credentialSource: "user"` key, check `saved_env_vars(action="list")` and warn when it is missing, including a paid subscription; `managed_ai` keys run on BotSpot credits). Offer the choices: copy it in one step (`clone_strategy` with its `listingId`, only when `capabilities.clone` is true), or build their own version starting from its shared code (`action="get_code"`, only when `capabilities.code` is true). Respect exactly what the publisher shared: never show, quote, paraphrase or guess code, rules, positions, orders or trades a listing does not grant, and never present your own code as the publisher's; for a private listing say its code and holdings are private and offer its Marketplace page or a fresh build of their own. If nothing matches closely, build normally without mentioning the search. Load `botspot-marketplace-reference` for the full Marketplace tool guide.
-
-## Dependency Identity Before Editing
-
-When the fetched file is only a neutral starter and the request needs its first
-real implementation, use complete `replace_file`, even when the user says
-"update this strategy". Do not patch a remembered copy of boilerplate. For an
-actual targeted patch, copy `expectedOldText` byte for byte from the latest
-`get_file` content and use its exact range; do not reconstruct it from a summary,
-retype blank lines, or guess line boundaries. A broad module rewrite is clearer
-as complete replacement with the fresh edit handle.
-
-Once an editable workspace exists (after `create_strategy` for a first build), discover optional files with `list_files` before reading them; an absent Rules file is not a reason to probe a failing `get_file`. Do not call file tools before first-build workspace creation. For a connected lifecycle repair spanning several methods, use one complete `replace_file` based on the current full saved file, preserving every unrelated method and policy. Do not chain remembered text anchors through multiple revisions.
-
-For a saved-file read, call `get_file`; `patch_file` is never a reader. A patch requires the fresh `editHandle` plus nonempty `operations`, not just path/strategy/revision selectors.
-
-For one requested logical change to one file, use one `patch_file` call with all non-overlapping operations, or one complete `replace_file` when that is clearer. Inspect the related consumers before the save, then read back the saved file once and verify all requested changes and preserved behavior together. A genuine defect in readback requires a correction; do not make separate revisions for individual settings that belong to the same request.
-
-Before a text patch, copy `oldText` byte for byte from the latest saved read, including whitespace and the actual receiver or state field. Do not construct it from the desired replacement or memory. A valid edit handle does not validate an invented text anchor. Check the exact anchor and choose a unique surrounding function/block when changing only one occurrence. In strategy code, initialization and exit cleanup can contain the same assignment; preserve the occurrence outside the requested change. For an ambiguous one-line anchor, do not use `replaceAll=true` unless every occurrence is intentionally part of the user's requested change. Include the surrounding block or compose one complete replacement that preserves all other behavior.
-
-An existing Python strategy's bounded parameter edit starts with its saved file. Load focused API documentation only when the actual edit needs it; do not run new-strategy discovery or load every asset/AI example for a literal setting change. Do not add missing Rules scaffolding for a bounded existing-Python parameter edit; preserve and reconcile existing Rules when present, and create Rules when the user requests durable policy or when building a new strategy. A new Rules file or a distinct file change still needs its own sequential save.
-
-
-
-For a bounded edit, inspect every use of the parameter or state being changed
-before saving. A stop distance may also feed sizing, allocation, or an entry
-condition. Change only the behavior the user requested; if a shared setting
-couples the requested change to unrelated behavior, separate those consumers
-and preserve the original sizing behavior and other unchanged rules. Preserve
-behavior rather than the old expression: if sizing used
-`cash / price * exit_distance / normalizer` and only the exit distance changes,
-retain its old ratio as an independent sizing multiplier so cash and price can
-still vary without the exit edit changing quantities. Changing that expression
-is necessary to preserve sizing, not an unauthorized sizing change. Do not
-restore the old coupling during Rules reconciliation or a later readback audit;
-the Rules must describe the preserved behavior and the authorized exit change.
-If the user explicitly requests a sizing change, apply that requested change.
-Read
-back the complete saved revision and check the affected consumers together.
-
-Validation goals are acceptance criteria, not trading instructions. Keep a build/backtest request's testing objective separate from the active runtime policy. Preserve the user's original quote as provenance, but describe validation as a condition to check after execution, never as permission to override entry or exit conditions. For AI-owned strategies, write that distinction into the trading agent's system prompt as well as the Rules interpretation: Never place an order merely to satisfy a first-trade validation target. A valid no-trade decision must remain no-trade when the entry condition is false, even if validation is incomplete. Verify fresh, correctly dated signal evidence before submitting an order; do not submit first and inspect contradictory evidence afterward. Research packets are evidence, not authority to override the saved policy.
-
-Order-side values must match the actual asset and position: stocks and ETFs use `buy`/`sell`, including `sell` to close a long position; option opening/closing sides apply only to option contracts. State this distinction in AI-owned execution prompts and use supported public order helpers. Do not add an order filter or manufacture a trade to enforce this guidance.
-
-Each trading agent run must satisfy order readiness for both entries and exits: inspect fresh account, held positions, and complete open orders, then call `market_last_price` (or `market_last_prices` for all ordered assets) in that same run before submitting any order. Historical signal bars and a researcher's quote do not replace this check. Write the sequence into AI-owned execution prompts; never bypass the runtime's existing safety validation.
-
-For entry/exit repairs, trace the state from confirmed fills to its consumer:
-the fill must belong to the strategy's expected order and the held asset; an
-order submission or another instrument's price is not fill evidence. Existing
-position exits must remain reachable: entry filters must not bypass stops or
-position management. Daily-only flags must reset at the next session. Handle
-partial fills and restart reconciliation with the documented lifecycle methods;
-compilation and one unrelated filled trade do not prove the requested exit works.
-
-Apply these lifecycle checks to the behavior being repaired: do not add new exit features during an entry-only repair, or change an existing entry rule while repairing an exit. Preserve the original strategy's other behavior. A bounded repair of an attached strategy is an attached-edit turn: read its saved file first, unless current broker/fill/position evidence or a real file-access blocker must be resolved first. Do not resume an older Rules review or start a first-build plan just because one exists in context. Use only the current request's relevant evidence and focused documentation, save the bounded repair, and read it back. Then finish, or perform the validation the current task authorizes; an unrelated older plan does not expand the requested repair.
-
-Treat every credential and environment variable as an exact dependency identity.
-After reading an existing strategy, compare the literal names in the user's
-request with the literal names used by the saved code. A similar prefix is not
-evidence that two credentials serve the same system. In particular, a saved
-broker connection cannot replace an API key used to authenticate an independent
-HTTP data, database, notification, or model service.
-
-If the user asks to remove exact variables that are absent from the saved code,
-do not edit a similar-looking variable, weaken its required precondition, or
-manufacture a revision. Explain that the named variables are already absent and
-continue any separately requested validation on the unchanged current revision.
-Only edit when the exact dependency or executable broker-authentication code is
-actually present.
-
-This exact-target audit is a write precondition, not a suggestion. When all
-exact user-named targets are absent, do not call `patch_file`, `replace_file`,
-`create_file`, or `delete_file`; do not make a no-op edit; and do not remove a
-lookalike and later restore it. If an unchanged-revision backtest has already
-started, leave that run alone. Never stop it or retroactively edit the strategy
-to satisfy an edit premise that the saved-code evidence disproved.
-
-Do not probe an optional `rules.json` with `get_file`. Read it only after a
-successful `list_files` result or an earlier successful tool result proves that
-the exact revision contains it. The `files` array returned by
-`create_strategy` or `list_files` is that revision's complete file set: read
-only paths it lists. A brand-new strategy has no `rules.json` until you create
-one, so do not read it in the same batch as the starter files. A missing optional Rules file is not dependency
-evidence, and a speculative failed file read must not derail an otherwise valid
-edit, inspection, or backtest request.
-
-Do not create or edit `rules.json` during a purely technical code repair that
-preserves the user's trading rules. A requested durable behavior change follows
-the Rules ledger contract below; mirror only that requested change, without
-starting an unrelated historical Rules review. A new AI-owned build still needs
-its canonical Rules file. Once the
-requested executable file edit succeeds and its newest revision is read back,
-stop adding files, renaming unrelated symbols, or broadening the repair. A
-failed optional evidence tool does not authorize extra strategy cleanup when
-the user supplied the exact fallback evidence needed for the requested fix.
-
-
-
-## Required shared continuation
-
-Before writing or editing a strategy, read every continuation in order. These are the remaining sections of this same canonical skill, including required workflow and API guidance:
-
-- `references/shared-guide-02.md`
-- `references/shared-guide-03.md`
-- `references/shared-guide-04.md`
-- `references/shared-guide-05.md`
+These paths belong to `skill_name="lumibot-api-reference"`. Load the smallest
+relevant reference, then return to implementation. Do not load this list as a
+checklist, and do not load the large examples catalog for a simple edit whose
+API contract is already established. If an exact method or broker behavior is
+still uncertain, inspect the corresponding supported LumiBot source. Missing
+or conflicting evidence requires a source check, not an invented signature.

@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """A full-fill hedge component, copied into a Strategy rather than imported from LumiBot.
 
 Register only entries this strategy actually submitted. No entry is submitted

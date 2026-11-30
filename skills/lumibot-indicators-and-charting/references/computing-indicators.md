@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-indicators
 description: Use when LumiBot strategy code needs indicators, pandas-ta-classic helpers, or migration away from hand-rolled rolling calculations.
@@ -28,6 +26,16 @@ Built-in passthrough (snake_case of the pandas-ta name):
     rsi_14 = self.indicators.rsi(asset, length=14, timestep="minute")
     macd = self.indicators.macd(asset, fast=12, slow=26, signal=9, timestep="minute")
     bbands = self.indicators.bbands(asset, length=20, std=2.0, timestep="day")
+
+Other bar sizes: pass the size the user asked for. LumiBot builds the bars and
+returns only completed ones:
+    ema_9 = self.indicators.ema(asset, length=9, timestep="15 minutes")
+    rsi_14 = self.indicators.rsi(asset, length=14, timestep="hour")
+    bars = self.get_historical_prices(asset, 60, "15 minutes").df
+Rows are stamped with the bar's start: at 9:30 the last row is 9:15 (9:15-9:30).
+`self.sleeptime` uses a different format: "15M", "1H", "1D" (not "15 minutes").
+Never resample minute bars yourself: hand-built buckets put bar edges in the
+wrong place and rewrite the last bar a minute later, so crosses are missed.
 
 Single-column built-ins (SMA, EMA, RSI, ATR, etc.) return the current scalar value directly, usually a float/np.float64. Do NOT access `.sma_50`, `.rsi_14`, etc. on those values:
     sma_50 = self.indicators.sma(asset, length=50, timestep="day")  # float scalar
@@ -118,3 +126,27 @@ MIGRATION RULES (only for a requested or necessary behavior-preserving change):
 1. If you see `df = self.get_historical_prices(asset, length=...).df` followed by `df["sma_x"] = df["close"].rolling(x).mean()` (or `.ewm(...)`, or any pandas window op producing an indicator column), consider replacing it with `sma_x = self.indicators.sma(asset, length=x, timestep=...)` (or the appropriate built-in scalar). Do not read an attribute from a single-column built-in return value.
 2. If you see a `compute_indicators(self, asset)` helper, consider moving its body into a local/nested function passed into `self.indicators.custom("name", fn, asset, timestep=...)`.
 3. Do this migration when you can make it as a safe, local mechanical change that preserves behavior. If user-provided logs or current context show that the API you would use is unavailable, do not use that API; explain the upgrade path instead. Record the change in the `changes` field as "Performance upgrade: migrated to self.indicators".
+
+--------------------------------------------------------------
+SAVED CUSTOM INDICATORS IN A STRATEGY
+--------------------------------------------------------------
+
+When the person wants a bot to trade from an indicator they saved, or one shared
+with them, use that indicator itself. Never copy or rewrite its math in the
+strategy: the bot must follow the same dots and lines they see on the chart, and
+a shared indicator's code is private.
+
+1. Find it with `indicators` `action: "list"` (`get` shows its outputs).
+2. After the strategy is saved, pin it with `indicators` `action: "attach"`
+   (`strategyRevisionId`, the full `indicators` list). Without this step
+   backtests and bots cannot load it.
+3. Read it each iteration by its chart key and pinned version:
+
+    values = self.indicators.get("custom-<id>", asset, version=1, timestep="day")
+    if not values or values.get("rsi") is None:
+        return                      # still warming up
+    if values.get("dot"):           # a marker output is set on signal bars
+        ...
+
+`values` holds the current bar's outputs by output id. Say in the reply that the
+bot uses their saved indicator and which version.

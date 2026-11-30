@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-strategy-structure
 description: Use when reviewing or editing overall LumiBot strategy file shape, imports, class structure, main block, and runnable script organization.

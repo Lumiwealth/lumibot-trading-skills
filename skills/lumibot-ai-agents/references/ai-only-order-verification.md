@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # AI-Only Runtime Order Contract
 
 Use this reference to understand what current LumiBot supplies to every

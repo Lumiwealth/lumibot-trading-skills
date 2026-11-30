@@ -1,13 +1,18 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # Complete scanner performance repairs
+
+Whole-bot shape for "it's too slow" or "it takes too long to hedge": copy
+`fast-live-bot-example.py` (tested on the native Schwab replay). One quote request for
+all stocks and one for all candidate options per pass, chains cached per stock per day,
+the hedge sent in `on_filled_order`, no order-list reads while nothing is open, a capped
+retry in `on_error_order`, no sleeps in the scan. The saved-code check names each of
+these when it is missing; keep the customer's trading rules unchanged.
 
 For an accepted implementation, source inspection must lead to the scoped save,
 not another feasibility-only answer. Prior replies that did not implement the
-user's proposed optimization do not make the current request advice-only.
+customer's proposed optimization do not make the current request advice-only.
 Read the full conversation; preserve a genuinely explanation-only request as
 read-only. Do not require another permission merely to edit the saved code when
-the user already asked you to perform that change.
+the customer already asked you to perform that change.
 
 ## Choose the repair from the saved causal path
 
@@ -19,13 +24,25 @@ Use the mechanical lifecycle branch when the requested or demonstrated slowdown 
 
 A broad request to fix slow trading authorizes demonstrated scan, cancellation and fill-handling defects while preserving the existing entry price. A low limit can explain unfilled orders; it does not explain away these independent defects:
 
-- Continuing a basket scan after accepting a timed entry can overwrite its tracked identity and delay its cancellation service. Retain the accepted order, stop that scan, and service its monotonic deadline.
+- Continuing a basket scan after accepting a timed entry can overwrite its tracked identity and delay cancellation. Service its deadline and keep its record until the broker confirms the outcome. If the customer asks to block only the affected symbol, continue scanning the other symbols.
 - Clearing the entry on cancel dispatch loses unresolved cancellation and late-fill ownership. Retain it until authoritative reconciliation and the related hedge obligation are resolved.
 - Re-fetching an order inside its authoritative fill callback can discard a real fill when the mutable snapshot is late or missing. Process that callback through the same entry-keyed idempotent hedge owner used by recovery.
 
-When this accepted-entry execution phase is the requested or demonstrated repair, complete and read back the coherent saved-file repair using the maintained `deadline-order-example.py` lifecycle. Keep its original price, signals, quantities and instruments. Explain separately that price aggressiveness is unchanged and may still limit fills. An optional question about a different price is not a prerequisite to those already authorized mechanical corrections. Do not substitute that question for making the demonstrated repair. Do not promise faster broker fills or submit live orders. For a compact saved file with connected initialize/iteration/callback changes, use one complete `replace_file` from the current readback instead of hand-counting an entire-file `replace_range`. Retain unrelated content. A mechanical repair preserves existing Rules meaning; discover optional files with `list_files` before reading them, and do not create a Rules ledger as a new prerequisite.
+When an unresolved or refused cancel should block just one symbol, use
+`independent-order-obligations-example.py` and keep the pending entry and retry
+state for that symbol. Keep the other symbols eligible, including after a
+failed cancellation. For a strategy that may wait on one order globally, use
+`deadline-order-example.py`. Preserve the existing prices, signals, quantities
+and instruments. For connected initialize, iteration and callback edits in a
+compact saved file, make one complete `replace_file` using the latest file
+handle and read the saved result back. Preserve existing Rules during a
+mechanical repair.
 
-Before saving and again after readback, trace the accepted entry through elapsed deadline, cancel requested, cancel terminal or late full fill, one hedge claim, submitted/failed hedge outcome and next-entry eligibility. The saved methods must implement every transition, not merely mention them in prose. A remaining wall-clock deadline, cancel-dispatch reset, callback gated on a later mutable order fetch, or untracked hedge submission means this lifecycle repair is unfinished. Continue the authorized correction; do not final-answer that scanning alone fixed the speed issue. The maintained `deadline-order-example.py` supplies this complete operation; adapt its methods while retaining the strategy's actual entry selection and price policy.
+Before saving and after readback, trace the accepted entry through its deadline,
+cancel request, confirmed outcome or late fill, one hedge claim, hedge outcome
+and next-entry eligibility. For independent symbols, check both paths while
+the first order remains unresolved. A late fill still belongs to that original
+entry and needs its hedge.
 
 
 ## Explain the causal repair in the final handoff
@@ -308,7 +325,7 @@ The reader cannot interrupt a blocking HTTP call. An armed cancellation
 deadline must be serviced before starting more acquisition, with an appropriate
 provider timeout or bounded continuation. A tighter explicit budget may defer
 work, but keep unread work explicit. If scanning happens only before submission,
-finish that finite idle scan without inventing a deadline or asking the user
+finish that finite idle scan without inventing a deadline or asking the customer
 to design the batching algorithm.
 
 Reuse structural chain information for a bounded lifetime. Price freshness is
@@ -325,7 +342,7 @@ qualifying final symbol. Verify both quote and account-read changes in that
 readback, every pre-entry consumer, and the later fresh-price callers. Keep
 basket priority, expiry policy, thresholds, quantities, formulas, cooldowns,
 Rules, dependencies and unrelated files intact. Leave inherited code/Rules
-disagreements for a separate user decision.
+disagreements for a separate customer decision.
 Compare the old and saved helper bodies, especially deleted rejection and
 fallback branches. Review each changed caller with a missing quote, one-sided
 quote and newly visible order, rather than only looking for the new batch call.

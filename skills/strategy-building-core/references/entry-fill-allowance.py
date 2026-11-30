@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Daily filled-entry allowance: use the complete lifecycle owner first.
 
 Use EntryOrderLifecycle.for_strategy(self) once during initialization. Keep the

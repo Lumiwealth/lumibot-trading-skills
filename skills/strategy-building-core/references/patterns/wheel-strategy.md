@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: wheel-strategy
 description: Use for wheel strategies, covered calls, cash-secured puts, assignment/roll logic, and wheel first-cycle rescue work.

@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """IO-free example: one operation's fills across multiple order attempts.
 
 Adapt inside the strategy's existing state owner, not as a replacement strategy.

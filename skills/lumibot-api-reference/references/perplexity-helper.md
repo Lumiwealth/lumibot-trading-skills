@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-perplexity-helper
 description: Use when LumiBot strategy code needs PerplexityHelper, live financial news queries, or structured external search data.

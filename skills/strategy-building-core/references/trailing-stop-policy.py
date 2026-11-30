@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Price policy for one owned position; order reconciliation is separate.
 
 Call with actual position observations, including confirmed flatness. Keep this

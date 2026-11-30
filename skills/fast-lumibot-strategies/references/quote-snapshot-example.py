@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Bounded public-API quote reads; data acquisition only, never trading policy.
 
 LumiBot 4.6.19+ get_quotes returns exact Asset keys, including None for missing

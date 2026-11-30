@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: strategy-template-catalog
 description: Use when choosing a known-good first-cycle strategy scaffold before generating or refining a BotSpot strategy.

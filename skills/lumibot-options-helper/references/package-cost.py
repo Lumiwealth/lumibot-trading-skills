@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Copyable confirmed native leg and package accounting; no trading policy or IO."""
 from decimal import Decimal
 from typing import Any

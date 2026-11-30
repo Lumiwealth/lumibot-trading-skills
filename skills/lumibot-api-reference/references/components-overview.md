@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-components
 description: Use when LumiBot strategy code needs components, indicators, OptionsHelper, AI agents, or reusable LumiBot helpers.
@@ -111,6 +109,13 @@ BAR AVAILABILITY AND TIMING:
 - Verify values against original observed bars at signal boundaries, including
   eligible signals with no fill. A strategy's own logged indicator can repeat
   the same calculation error and is not independent confirmation.
+- `self.get_datetime()` returns a plain `datetime`, which has no `.floor()`.
+  To align to a bar boundary, convert first:
+  ```python
+  bar_start = pd.Timestamp(self.get_datetime()).floor("15min")
+  ```
+  Simpler: request the bar size directly,
+  `self.get_historical_prices(asset, 50, "15 minutes")`, and use its last row.
 
 MIGRATION RULES (only for a requested or necessary behavior-preserving change):
 1. If you see `df = self.get_historical_prices(asset, length=...).df` followed by `df["sma_x"] = df["close"].rolling(x).mean()` (or `.ewm(...)`, or any pandas window op producing an indicator column), consider replacing it with `sma_x = self.indicators.sma(asset, length=x, timestep=...)` (or the appropriate built-in scalar). Do not read an attribute from a single-column built-in return value.
@@ -279,7 +284,7 @@ Basic Utility Functions:
    - Use keyword arguments. `underlying_price` is required and must be a float (do not pass `expiry` as arg #2).
 5. calculate_multileg_limit_price(orders, limit_type) -> Optional[float]
 6. evaluate_option_market(option_asset, max_spread_pct=None) -> OptionMarketEvaluation
-   - Returns a dataclass with: bid, ask, last_price, spread_pct, spread_too_wide, missing_bid_ask, missing_last_price, buy_price, sell_price, used_last_price_fallback, max_spread_pct, data_quality_flags. Always log the evaluation and only place orders if OptionsHelper.has_actionable_price(evaluation) returns True; otherwise log the flags and skip.
+   - Returns a dataclass with: bid, ask, last_price, spread_pct, spread_too_wide, missing_bid_ask, missing_last_price, buy_price, sell_price, used_last_price_fallback, max_spread_pct, data_quality_flags. Only place orders if OptionsHelper.has_actionable_price(evaluation) returns True; otherwise log the flags and skip. Log an evaluation when it decides or blocks an entry or exit, not on every repeated exit check of a held leg.
    - Legacy helper check_option_liquidity(...) still exists but generated code should migrate to evaluate_option_market.
 7. has_actionable_price(evaluation) -> bool
    - Convenience helper to confirm evaluation.buy_price is finite, positive, and not blocked by spread filters.

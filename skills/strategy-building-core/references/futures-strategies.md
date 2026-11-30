@@ -1,9 +1,34 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # Futures strategies in LumiBot
 
 Use with the `lumibot-strategy-building` skill for futures, continuous futures
 and session-window logic.
+
+## Tested implementations
+
+For opening-range requests, start from the tested
+`strategy-building-core:references/templates/opening-range-breakout.py` asset;
+inspect it and save it with `create_file` or `replace_file(sourceResourceKey=...)`.
+Configure the customer's market, direction, session, target basis and trade
+frequency. Its optional per-trade, daily-loss and high-water limits size each
+entry from the remaining account risk, including contract multiplier and fees;
+a check only after the loss occurs cannot prevent that next planned loss.
+Preserve the high-water anchor and account halt across session resets.
+
+For a single-indicator futures request, inspect
+`strategy-building-core:references/templates/one-indicator.py` instead.
+For Fibonacci pullbacks, inspect
+`strategy-building-core:references/templates/ordered-retracement.py`: a low,
+later high, then later completed pullback; frozen stop/target and one trade per
+swing. Configure today's range versus rolling lookback and any requested rally
+minimum; the file invents no minimum move.
+Use complete custom code only when the requested behavior is outside those
+files’ configurable rules; retain the native order classes and fill callbacks
+when extending them.
+
+For supply/demand zones, inspect
+`strategy-building-core:references/templates/zone-retest.py`. Configure direction,
+base range, impulse threshold/horizon and stop buffer. It trades the first later
+return, invalidates broken/consumed bases, and freezes the entry's protection.
 
 ## Assets
 

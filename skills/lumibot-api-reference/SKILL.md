@@ -6,26 +6,19 @@ title: "LumiBot API Reference"
 description: "Use for LumiBot strategy APIs, lifecycle hooks, orders, positions, entities, Asset construction, Bars/historical data, crypto/base/quote pairs, futures/forex/options entities, examples, notes/reminders, fast order management, slow basket scanners, batch bid/ask quotes, drift rebalancing, Perplexity helper, and general LumiBot method/property questions."
 ---
 > PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
-## Loading this same guide in different clients
-
-This canonical file is used internally and externally without rewriting. In
-clients with native skills, use the advertised skill-loading and resource tools;
-these may be named `load_skill` and `load_skill_resource`. In the BotSpot MCP,
-use `skills` with action=list or action=get. The frontmatter's `name` is the
-canonical skill identity and `public-name` is its compatible MCP discovery name.
-For a qualified canonical resource identity, use that public-name as MCP name
-and pass the unchanged relative reference path. Native resource tools use their
-advertised resource identities. Discover the actual tools before calling them;
-a tool name in an example does not install that tool in another client.
-
 # LumiBot API Reference
 
-For timed cancellation, broker-terminal reconciliation or late-fill questions,
+A saved bot that buys options and hedges them with shares ("fix my bot", over- or
+under-hedged, refused hedges): load only `references/independent-order-obligations-example.py`
+and save it once as the file read result says (sourceResourceKey, parameters, methods).
+
+Otherwise, for timed cancellation, broker-terminal reconciliation or late-fill questions,
 first load `lumibot-api-reference:references/fast-order-management.md` with
 `load_skill_resource(resource_key="lumibot-api-reference:references/fast-order-management.md")`.
-When a complete timed entry/cancel/hedge pattern is requested, also load the
-advertised `references/deadline-order-example.py` and give its complete code.
+To cancel and move on, or retry while blocking only the affected symbol, load
+`references/independent-order-obligations-example.py`. Retain that order while
+other symbols keep scanning. Use it also for independent hedges and partial
+fills. Use `references/deadline-order-example.py` when all entries may wait.
 The guide establishes the framework contract; the example implements it. This
 explicit guide-and-code pair is required even though the general rule below
 prefers one smallest reference. An example alone does not replace that guide.
@@ -37,11 +30,7 @@ with `expectedOldText`. The scanner reference explains range ordering. A complet
 change. A helper-only revision does not optimize a scan. An ambiguous patch
 saved nothing: change the edit mechanism, finish the save and read it back;
 do not retry the same ambiguous assignment or stop the authorized repair.
-Keep the batch reader's return type and every consumer consistent: `get_quotes`
-returns a dictionary; the example wrapper's `.quotes` is a dictionary. Pass that
-mapping to the pricing and pre-entry preparation helpers. A mapping does not
-itself have a `.quotes` attribute. Trace both consumers in the final readback.
-
+`get_quotes` returns a dictionary; pass that mapping, not a `.quotes` attribute.
 
 
 For a requested complete code pattern, use the advertised tested implementation
@@ -65,7 +54,7 @@ baseline guidance in `strategy-building-core`. A current property definition doe
 not prove its backing value was available in the failing deployed lifecycle.
 
 Use the conversation to distinguish a capability question from an accepted
-implementation. When the user follows up on an already discussed scanner
+implementation. When the customer follows up on an already discussed scanner
 optimization by asking you to perform it, finish the saved edit and readback in
 this turn. Verifying the installed API is a prerequisite to that work, not a
 substitute for it. Another explanation that batching is possible leaves the
@@ -136,10 +125,7 @@ enough by itself for a code edit or precise runtime/API claim. After loading
 this skill for a semantic answer or saved-code edit, load exactly one smallest
 relevant reference file with `load_skill_resource`, then return to the user's
 evidence or file work. Load a second reference only when the first one does not
-contain a different, specific API fact required by the request. Do not treat
-the reference catalog below as a checklist. `references/notes-reminders.md` is
-not a default first-build reference; use it only when shared guardrails are the
-actual unresolved subject. Use direct LumiBot source tools as stronger evidence
+contain a different, specific API fact required by the request. Use direct LumiBot source tools as stronger evidence
 when the exact framework behavior is still uncertain.
 
 For a broker rejection or an owned-position exit, trace the relevant provider

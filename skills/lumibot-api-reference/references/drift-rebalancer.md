@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-drift-rebalancer
 description: Use when LumiBot strategy code needs DriftRebalancerLogic, allocation drift calculations, or portfolio rebalancing helpers.

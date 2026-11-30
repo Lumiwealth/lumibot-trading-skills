@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: order-quantity-accounting
 description: Use for overfills, partial or canceled hedge replacements, repeated fill observations, or late executions across order attempts.
@@ -13,38 +11,38 @@ actual existing lifecycle, not the request's vocabulary. After those reads,
 load only the applicable owner and finish its connected saved edit/readback.
 Save-only permits the repair; it excludes starting backtests or deployments.
 A diagnosis without a saved change is unfinished while the file is writable.
+An `expectedOldText` mismatch is recoverable. If the tool confirms no operations
+were saved, read the current complete file and handle; retry with exact copied
+text or use `replace_file` with the complete repair. Finish the authorized save
+and readback instead of stopping after that rejected patch.
+
+After a coherent repair, read back the complete saved files and call
+`review_strategy_change` for that exact saved revision. Supply actual failure
+evidence, not an assertion of correctness. Repair supported findings within the
+request, read back the new saved revision and review it again. An initial review
+plus at most three repair rounds is enough to expose unresolved findings; do not
+claim completion if a concrete in-scope defect remains. Do not rewrite unrelated
+inherited behavior. Review advice is not execution proof.
 
 ## Observe retained executions before continuing active work
 
-Use the complete tested `OperationFills` and `RetainedOperations` component below,
-then adapt its caller to the saved strategy. Do not replace it with a partial
-high-water dictionary that loses its reporting path. Every observation does four
-things in order: resolve the original operation, update the attempt's high-water
-fill, record/report any excess over that operation's original target, THEN check
-whether active work can continue. The excess step still runs after completion,
-after the queue is cleared and while a different entry is active.
+Adapt the tested `OperationFills` and `RetainedOperations` component below.
+Its observer resolves the order's ORIGINAL entry and immutable target before
+updating/reporting fills. Both fill callbacks call it, including for archived
+orders. Keep this reporting separate from managing the current entry:
 
-**Completion does not retire attribution.** Do not clear the only ledger or
-stop observing its orders when releasing the active entry. The example's
-`RetainedOperations` keeps each entry's `OperationFills` after completion and
-routes an observed hedge order to its ORIGINAL operation. `claim_completion`
-is once-only; a late report never completes/resumes the old entry again. A
-new entry receives its own book and original target, while the old book remains
-reachable. Clearing an active pointer is fine; deleting its only history is not.
+| Retained entry A: target 100, late confirmed total 120 | Required observer result |
+| --- | --- |
+| Active entry is now `None` | Record/report A's excess 20. |
+| Active entry is B, whose target is 200 | Record/report A's excess 20; leave B unchanged. |
+| The same report arrives again | Retain total 120; do not count another fill or repeat completion. |
 
-Connect this observer to actual `on_partially_filled_order` AND `on_filled_order`
-callbacks, before the existing option-entry logic. A canceled order's new
-execution can arrive as a partial-fill callback. A comment or unused history
-list does not route that callback. For example, under the SAME common owner:
-
-Put the excess detection/report-state update INSIDE the shared observer, directly
-after updating its per-attempt high-water mark and BEFORE any early return for a
-completed operation. A check only in the active hedge manager never runs for
-archived entries. The example's `reconciliation_required` records the old entry's
-exact excess during `observe()`, independently of completion or resumption.
-Connect that state to the existing diagnostic/logging path. Do not merely keep
-an updated history total and then claim excess is flagged when no such flag or
-report runs on the late callback path.
+`entry_id == active_entry_id` may guard CURRENT-entry actions, never excess
+reporting. Comparing A's fills with a mutable current target also hides the
+second case. Use the matched retained book's `filled` and `target`, as the
+observer below does. Report excess before any active-entry or completion return;
+an updated history row alone is not a report. Never reactivate/complete A again,
+erase its history, clear B's slot, or submit an unrequested compensating trade.
 
 Keep one registry for the strategy lifetime. A new confirmed entry creates a
 book with `for_entry`; it does not recreate the registry, clear an attempts
@@ -137,7 +135,7 @@ occurred, so finish that local wiring repair.
  Do not stage a definitions-only or
 imports-only save before the actual repair. If a complex patch fails, refresh
 the current handle and recover the complete connected change; a smaller save
-of only scaffolding does not recover its user-facing purpose. The failed
+of only scaffolding does not recover its customer-facing purpose. The failed
 batch is atomic: its proposed new text is not present in the saved file. When
 retrying a selected `retryOperation`, preserve its oldText AND newText fields
 unchanged, adding only the returned location selection; do not use the proposed
@@ -425,13 +423,14 @@ arithmetic, initialize its accumulator with `Decimal(0)` or use
 state even when its cumulative execution is zero, so that safe reconciliation
 can size the remaining obligation. Inspect this zero-fill path in the saved
 helper as well as paths that contain a partial or complete execution.
-A readable terminal `fill` observation may contain no NEW transaction records.
-Keep its prior cumulative high-water and still mark that attempt terminal; do
-not set a permanent `quantity_unknown` blocker merely because this list is
-empty. This does not mean an unreadable or missing order is terminal, and it
-does not permit inventing filled quantity from the requested quantity. The
-reference's unchanged `observe` implements this distinction and retains late
-reports against their original attempt.
+A confirmed canceled order with no additional transactions retains its prior
+execution high-water and becomes terminal; an empty list alone must not strand
+that cancellation. A raw parsed `filled` order is different: it can have an
+empty transaction list before fill processing. Do not infer zero final execution
+or the requested filled quantity from that incomplete observation. Use supported
+Strategy observations/callbacks and retain uncertain responsibility when evidence
+is incomplete. Never erase already confirmed fills. The reference consumes
+processed cumulative execution observations, not raw account-order metadata.
 
 Execution quantities are nonnegative; `position.quantity` is signed and is
 normally negative for an existing short position. Preserve the strategy's
@@ -633,7 +632,7 @@ The complete integration order is:
    target, including after completion; no single attempt needs to exceed the
    target for their aggregate to exceed it.
    If late evidence establishes an actual overhedge, surface unresolved exposure
-   and use only the user's authorized recovery policy; never invent a new
+   and use only the customer's authorized recovery policy; never invent a new
    reverse trade or silently mark it complete.
 
 Use the supported callback signatures and retained broker-ID/object matching.

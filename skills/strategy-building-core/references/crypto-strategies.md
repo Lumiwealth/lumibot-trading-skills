@@ -1,9 +1,12 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # Crypto strategies in LumiBot
 
 Use with the `lumibot-strategy-building` skill for spot crypto, crypto quote
 assets and crypto perpetual futures.
+
+For ordered rally/retracement requests, inspect the tested
+`strategy-building-core:references/templates/ordered-retracement.py`. Configure
+the actual asset/quote, native quantity, rolling lookback, candle size and any
+requested minimum rally; its Limits explain the supported order policy.
 
 ## Crypto spot assets
 
@@ -49,6 +52,16 @@ assets and crypto perpetual futures.
   `Asset("BTC", asset_type=Asset.AssetType.CRYPTO)` and place orders with the
   futures asset.
 - Quantities can be fractional.
+
+For supply/demand zone retests, inspect
+`strategy-building-core:references/templates/zone-retest.py`: configurable long
+or short, multi-candle impulse, first return and fill-time native protection.
+Keep the venue's exact asset/quote and native quantity; read the file's Limits.
+
+For a long and short perpetual trend bot (average cross, Supertrend or breakout),
+copy `strategy-building-core:references/templates/perpetual-trend.py`. A USDT
+perpetual needs `quote_asset=Asset("USDT", crypto)`, not USD; end the window on
+or before the last published data day.
 
 ## Common failure causes
 

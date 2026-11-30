@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # Custom chart indicators (saved with the `indicators` tool)
 
 Use this when the person asks you to make, change, or show one of their own
@@ -48,10 +46,11 @@ button instructions. If neither an open chart nor a requested instrument is
 available, report the successful private save and ask which instrument to use.
 Live updates start when they turn on **Live** on that chart.
 
-## Converting an indicator from another platform
+The reply says in plain words what it shows, names every choice you made for the
+person (kind of average, lengths, which price, session hours) and one honest
+limit (for example: averages lag, a level is not a forecast).
 
-The `outside-trading-code` skill has the full workflow, the language files and what
-the chart can and cannot draw.
+## Converting an indicator from another platform
 
 Use this same private chat workflow for supplied indicator source. Preserve the
 source language's version, arithmetic, state, editable input names and labels,
@@ -97,9 +96,8 @@ and [function reference](https://www.tradingview.com/pine-script-reference/v5/).
 
 ## Write a LumiBot `Indicator` class
 
-This workflow runs the class on the chart. The reusable LumiBot class contract
-alone does not establish BotSpot strategy or backtest integration; do not promise
-those later features. Keep it one class in one file; it runs in a locked process with no files and no keys, but it
+To trade from a saved indicator, see "Saved custom indicators in a strategy" in
+`computing-indicators.md`. Keep it one class in one file; it runs in a locked process with no files and no keys, but it
 may call public web APIs over HTTP(S).
 
 ```python
@@ -144,9 +142,20 @@ Rules that matter:
   second hard-coded default. Changing the input must change the calculation.
 - Keep running state in `init_state`, not in globals, so live updates continue
   from history instead of recomputing everything.
-- Output kinds: `"line"`, `"area"`, `"histogram"`, `"scatter"`, `"markers"`.
-  Fixed guide lines (for example 70/30) go in `levels` as `Level(70, "High")`
-  objects (see below).
+- Output kinds: `"line"`, `"step"`, `"area"`, `"histogram"`, `"columns"`,
+  `"circles"`, `"cross"`, `"scatter"`, `"shape"` (a marker with optional text),
+  `"fill"` (shades between two outputs), `"background"` (colors the bar's column),
+  `"bar_color"` and `"candle"`. Style options (`line_width`, `line_style`, `palette`
+  + `color_by`, `shape`, `location`, `text`, `between`, `display`) are listed in
+  the BotSpot indicator conversion guide. A request such as "show a
+  green background when it is bullish" is a `"background"` output on this chart, not
+  a separate chart. `step` returns only numbers: a `"background"`, `"bar_color"`
+  or `"shape"` output is `1` (or a palette index) on the bars to draw and `None`
+  elsewhere, and its color lives in the `OutputSpec`, for example
+  `OutputSpec("lined_up", "Lined up", "background", "#22C55E33")` with
+  `"lined_up": 1 if fast > mid > slow else None`. A color string from `step`
+  breaks the chart. Fixed guide lines (for example 70/30) go in `levels` as
+  `Level(70, "High")` objects (see below).
 - Use the indicator math LumiBot already has (its built-ins follow
   TradingView's formulas) rather than TA-Lib where they differ.
 - Imports: the standard library, `numpy`, `pandas`, `requests` and
@@ -254,6 +263,37 @@ saved until a save succeeds.
   chart it is added to. For a moving average of another indicator’s output,
   check the entire window for `None` before `sum(window)` or weighted math;
   having enough rows does not mean those rows have warmed up.
+
+### Daily values on an intraday chart
+
+A value from a higher timeframe of the same symbol (yesterday's high and low, a
+daily EMA on hourly bars, Pine `request.security(syminfo.tickerid, "D", ...)`) is
+built from the chart's own bars: group them by New York date in `state` and show
+only finished days, so nothing peeks at today's close.
+
+```python
+from zoneinfo import ZoneInfo
+
+NEW_YORK = ZoneInfo("America/New_York")
+
+    def init_state(self):
+        return {"day": None, "high": None, "low": None, "close": None, "shown": {}}
+
+    def step(self, state, bar):
+        day = bar.time.tz_convert(NEW_YORK).date()
+        if day != state["day"]:
+            if state["day"] is not None:      # the day that just finished
+                state["shown"] = {"prior_high": state["high"], "prior_low": state["low"]}
+                # a daily EMA or SMA updates here, once, from state["close"]
+            state.update(day=day, high=bar.high, low=bar.low)
+        else:
+            state["high"], state["low"] = max(state["high"], bar.high), min(state["low"], bar.low)
+        state["close"] = bar.close
+        return dict(state["shown"])           # held for the whole next day
+```
+
+On a daily chart "yesterday" is simply the previous bar. Say in the reply which
+session the days follow.
 
 ### Changing an indicator that is already on a chart
 

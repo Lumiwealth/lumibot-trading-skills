@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Complete tested lifecycle module; save unchanged as order_lifecycle.py.
 
 Import and subclass FastOrderLifecycle from the original main.py. Adapt the

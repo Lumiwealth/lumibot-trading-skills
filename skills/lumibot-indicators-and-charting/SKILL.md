@@ -3,26 +3,15 @@ name: lumibot-indicators-and-charting
 public-name: lumibot-indicators
 visibility: public
 title: "LumiBot Indicators and Charting"
-description: "Use when LumiBot strategy code needs indicator computation, pandas-ta-classic helpers, self.indicators migration, charted indicator lines, trade markers, OHLC visualizations, or missing backtest indicator graph debugging, or making and saving the person's own custom chart indicator. Not for a chart or indicator question answered in chat; that uses chart-artifacts and data-analysis."
+description: "Use when LumiBot strategy code needs indicator computation, self.indicators migration, charted lines, markers or candles, or missing backtest chart debugging; when making or saving the person's own chart indicator; or when a bot trades from an indicator they saved or were shared. Not for a chart or indicator question answered in chat; that uses chart-artifacts and data-analysis."
 ---
 > PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
-## Loading this same guide in different clients
-
-This canonical file is used internally and externally without rewriting. In
-clients with native skills, use the advertised skill-loading and resource tools;
-these may be named `load_skill` and `load_skill_resource`. In the BotSpot MCP,
-use `skills` with action=list or action=get. The frontmatter's `name` is the
-canonical skill identity and `public-name` is its compatible MCP discovery name.
-For a qualified canonical resource identity, use that public-name as MCP name
-and pass the unchanged relative reference path. Native resource tools use their
-advertised resource identities. Discover the actual tools before calling them;
-a tool name in an example does not install that tool in another client.
-
 # LumiBot Indicators And Charting
 
 Use this skill whenever strategy code computes indicators or needs visible
-backtest chart artifacts.
+backtest chart artifacts. A bot trading from a saved or shared custom
+indicator attaches it and reads `self.indicators.get`, never copies its
+math: load `references/computing-indicators.md`.
 
 Mandatory resource-loading contract: this `SKILL.md` is routing guidance only
 and is intentionally incomplete. After loading this skill, the very next
@@ -75,19 +64,12 @@ Two related contracts live here:
   saved reference into the placement call and verify the complete set. When they
   want a chart and none is open, use `create_chart` (see `chart-artifacts`).
 
-- Converting indicator source: when a message contains indicator source from
-  another platform (Pine Script, MQL and others), the source is the request, even
-  with no other words. Do not ask what to do with it, and do not swap it for a
-  built-in indicator. Load `references/indicator-conversion/README.md` with
-  `skills reference get`, then its language file, and `references/custom-chart-indicators.md`.
 
-Core rule: logging is not charting. A strategy that only logs an indicator, threshold,
-entry, exit, or stop has not created chart data. For chartable strategies,
-verify the saved code actually emits finite values through `add_line`,
-`add_marker`, or `add_ohlc` before claiming chart coverage.
+Core rule: logging is not charting. Verify the saved code emits finite values
+through `add_line`, `add_marker`, or `add_ohlc` before claiming chart coverage.
 
 If the user asks about an empty indicators chart, missing plotted signals,
-markers, OHLC candles, or logging values that do not show up visually, load
+markers, candles, or logged values that do not show up, load
 `references/charting-indicators.md` before answering and explicitly mention
 `detail_text` rather than a nonexistent `text` parameter.
 

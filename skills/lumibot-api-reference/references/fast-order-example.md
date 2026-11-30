@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # Complete copyable fast-order controller
 
 Choose this full-controller integration when the saved combined lifecycle owner
@@ -70,7 +68,7 @@ rejects an ID, read the actual current identity again and correct the request
 before another write. Repeating the same rejected ID cannot repair it.
 Create the local helper with its whole returned source unchanged, then wire the
 original business subclass to it. Verify the saved helper with get_file; its
-contentHash should match the complete returned helper source. If it differs, read the saved file and correct
+contentHash should be `1167f4ac0c7506737799a0e11e61e418d74f998ee7b6f9aac02aa19fc9b0f9bb`. If it differs, read the saved file and correct
 the missing or altered content before reporting completion. Keep business inputs
 and selection hooks in the subclass, not in a shortened controller copy.
 

@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-lifecycle-methods
 description: Use when deciding where strategy logic belongs across initialize, trading iteration, market-open hooks, and other LumiBot lifecycle methods.
@@ -212,7 +210,6 @@ def on_trading_iteration(self):
     # before a broker read. The submission caller owns any short fill window.
     self._cancel_timed_out_orders()
     self._refresh_live_order_state()
-    self._cancel_timed_out_orders()
     self._repair_missing_hedges_if_needed()
 
     if self._scan_is_on_cooldown():
@@ -292,8 +289,11 @@ Use when partial fills materially change risk:
 
 - Update filled quantity and remaining exposure.
 - Decide whether partial hedging is required.
-- Adjust or cancel remaining orders if the strategy's rules require it.
-- Route partial callbacks and reconciliation through the same quantity reducer.
+- Reconcile requested native protection here, before returning; do not wait for
+  the next scan. Use the complete callback wiring in
+  `strategy-building-core:references/protective-position-example.py`, or route
+  these callbacks to the strategy's existing scale-out owner.
+- Route partial/full callbacks and iteration recovery through the same reducer.
 - Persist the processed cumulative high-water mark when restart safety matters.
 
 Do not:
@@ -321,8 +321,12 @@ management reachable even when a new-entry filter fails, and reset session-only
 flags on the next session. Order submission alone is not a confirmed fill.
 
 - Mark entry/exit state complete.
-- Submit required hedge or second-leg orders for strategies where the second
-  side depends on the first fill.
+- Submit fill-dependent protection, hedges or second legs before returning.
+  The next iteration is recovery for missed events, not the initial protection.
+- For a full fill of the tracked order, use the callback's fill evidence or
+  `order.is_filled()` on reconciliation. Use the confirmed quantity and the
+  order's transactions for cumulative fills. Do not require a
+  `filled_quantity` attribute that LumiBot Order does not expose.
 - Clear cancel timers for the filled order.
 - Log fill details and resulting exposure.
 

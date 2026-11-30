@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ## Provider and gateway failures
 
 Read the causal exception and its preceding operation before interpreting the
@@ -32,9 +30,9 @@ the concrete evidence already available.
 A start result with action=data_source_required and status=not_started is a
 blocked prerequisite, not a completed or failed execution. State plainly that
 nothing ran and explain the requirement the user must supply. When returned
-options require user-owned options data, say that explicitly. Carry each
+options require customer-owned options data, say that explicitly. Carry each
 returned alternative through to its actionable setup step: a broker connection
-uses the named Broker Connections page, while a user API key must be their
+uses the named Broker Connections page, while a customer API key must be their
 own key saved as an environment variable with the returned provider key name.
 Do not reduce these to provider names or omit where the user saves the key.
 Use only the alternatives actually returned, ask which one to use, and do not

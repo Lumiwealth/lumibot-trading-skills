@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 ---
 name: lumibot-fast-order-management
 description: Use when LumiBot strategy code needs fast live order handling, cancel-after-N-seconds logic, immediate hedge/pair/spread legs, manual-cancel recovery, volatile quote handling, or broker-native OTO/OCO/bracket orders.
@@ -13,20 +11,38 @@ compact, copyable Python implementation with its callbacks and reconciliation
 path. Loading this internal reference does not show that implementation to the
 user. Load and adapt the complete combined implementation referenced below instead of replying only with prose.
 
-For an existing-strategy cancel-after-N-seconds repair, adapt the **resident
-wait in `deadline-order-example.py:submit_entry`**, not just its stored clock.
-The submitting call retains the accepted Order and monotonic acceptance time,
-then stays in short local waits until a fill, confirmed terminal state or the
-configured full fill window ends. It checks local state once more after the
-last wait, dispatches cancellation without a preceding broker read, and only
-then returns to the normal iteration. Keep later exact-order reconciliation.
+When the ask is "cancel and move on", "one refused hedge must not block the day",
+"hedge only what filled" or "ignore orders it did not place", adapt
+`independent-order-obligations-example.py` (tested on the native replay): each
+order owns its record, the scan never waits on one record, hedges are filled
+contracts x shares minus shares already hedged. Removing a refused-hedge block alone
+leaves the bought call unhedged: the refused shares are still owed and are retried. A cancel-after-N-seconds ask that also says move on, next stock or keep scanning uses that example too (send the cancel on time, skip only that stock while its cancel is unconfirmed, scan the others). When a cancel is refused or uncertain, keep that symbol's order outstanding,
+reconcile by the original broker ID and bound any retry. Continue the rest of
+the scan. When the strategy explicitly says to close the unhedged leg after a
+bounded number of hedge attempts, count actual broker rejections. After the
+last refusal, submit one closing order for the still-unhedged filled quantity
+of the original contract, keep its order record and reconcile its outcome.
 
-An existing helper that does `if now < deadline: return` and is called once
-after submission, then only by future `on_trading_iteration` calls, has **no
-resident deadline owner**. The framework can do blocking broker work before
-that next iteration. Moving `get_order` below the guard does not repair this
-control flow. Trace the saved submission caller through the wait and cancel
-call before finishing; a future iteration must not be its sole dispatcher.
+### Strategies that may wait on one order globally
+
+Only here, adapt `deadline-order-example.py:submit_entry`. Keep its **while loop inside the accepted submission call**, using the retained
+Order and acceptance clock:
+
+```python
+while time.monotonic() < self.cancel_deadline_monotonic:
+    if self._observe_entry_outcome(key, tracked):
+        return tracked  # confirmed outcome only
+    self.sleep(min(.025, max(0, self.cancel_deadline_monotonic-time.monotonic())),
+               process_pending_orders=True)
+# Recheck local outcome, claim, then cancel.
+```
+
+Adapt the complete example and its outcome helpers. Neither `if now < deadline:
+return` nor one short sleep followed by that return is a resident deadline owner:
+framework reads can block before the next iteration. Read the saved submission
+caller: it must reach the loop and cancel before returning to scanning/framework
+work. Keep the full fill window, final local outcome check, no pre-cancel broker
+read, and later bounded exact-order reconciliation.
 
 Keep its original confirmed-no-fill completion in one owned function, including its existing
 cooldown/counters and pending-state cleanup. Then route **every** terminal
@@ -39,7 +55,8 @@ part of this example, not a LumiBot API, and adds no cooldown by default.
 
 After cancellation dispatch, the retained `Order` can remain CANCELLING while a
 fresh broker observation is already CANCELED. The cancel-requested flag prevents
-a second cancel request; it must not return before later status observation.
+a second cancel request. Scanning does not wait for that answer; the order keeps
+its own record until a later observation, and a late fill is still hedged.
 A later permitted reconciliation pass must refresh the accepted identifier even
 when the retained order object exists. Use the returned observation for the
 shared fill/terminal completion action. Reading only when `order is None` leaves
@@ -90,11 +107,12 @@ against this list:
   reconciliation, fenced by the entry order id. Accepted/submitted/ACTIVE remains
   unresolved until a verified hedge fill fulfills the obligation; cancellation,
   expiry or rejection retains an unfulfilled recovery obligation. State this
-  boundary explicitly in a structural answer too. It records a failed or rejected
-  hedge as an explicit blocking state and retries it a bounded number of times
-  (at least one retry). Only an explicit broker rejection is retryable. An
-  exception from the hedge submit_order is UNKNOWN, because the broker may have
-  accepted it: keep entries blocked and never resubmit it automatically. A
+  boundary explicitly in a structural answer too. It records a refused hedge on
+  that stock's own record and retries it a bounded number of times (at least one
+  retry); only that stock waits, other stocks keep trading. Only an explicit broker
+  rejection is retryable. An exception from the hedge submit_order is UNKNOWN,
+  because the broker may have accepted it: keep that stock blocked and never
+  resubmit it automatically. A
   hedge order in CANCELLING or PENDING_CANCEL stays active and blocking.
 - Every state the code stores is initialized in initialize, and every state
   that can block entries has a path that later clears it or retries it.
@@ -276,6 +294,7 @@ inputs or hide it in an unspecified helper.
   same entry-id idempotency fence. After cancel dispatch, inspect a locally
   updated filled order or consume its queued callback; an authoritative fill
   does not require another broker read.
+- Order default (checked against LumiBot source, no search needed): `create_order` defaults to `time_in_force="gtc"`; LumiBot sends it to Schwab as GOOD_TILL_CANCEL. Schwab refuses GTC short sales on hard-to-borrow stocks ("Good until canceled short sale orders are not accepted for hard to borrow securities"), while thinkorswim defaults to DAY. Fix: pass `time_in_force="day"` on that `sell_short` order only.
 - Show why a cancel-pending order remains unresolved. Handle confirmed canceled,
   expired and `Order.OrderStatus.ERROR` results separately from pending/missing
   data. A rejected hedge can be returned as an errored order without raising:
@@ -435,7 +454,7 @@ For a strategy-defined timeout:
    returned order.identifier.
 3. Use a deadline-capable control path that cannot be starved by the next long
    scan. Preserve a full fill window or the explicitly configured dispatch-BY
-   policy; do not hard-code one user's timeout into shared guidance.
+   policy; do not hard-code one customer's timeout into shared guidance.
 4. During that short resident wait, process pending events and inspect the local
    tracked order object. Do not call broker-backed get_order immediately before
    the deadline.
@@ -463,8 +482,14 @@ operating period and starts immediately when approved inside the window. A
 scheduled one-shot process that exits after one iteration cannot own a
 sub-minute deadline or callback lifecycle. Persisting ids and deadlines helps a
 later reconciliation but cannot replace a live process while an order is
-unresolved. If the product has no continuous-window mode yet, `always_on` is the
-truthful fallback, not a claim that one daily invocation is equivalent.
+unresolved. On BotSpot, use `deploymentMode="scheduled"` with
+`cadence.type="continuous_window"` (for regular US equities/options:
+`timezone="America/New_York"`, `daysOfWeek=[1, 2, 3, 4, 5]`,
+`startTime="09:30"`, `endTime="16:00"`, `startIfInsideWindow=true`,
+`marketSession="regular"`, `requiresAlwaysOn=false`) rather than burning 24/7
+`always_on` compute when markets are closed. Reserve `always_on` for genuinely
+24/7 strategies (such as 24/7 crypto) or explicit owner requests for 24/7
+execution.
 
 ## Complete combined implementation
 
@@ -531,8 +556,11 @@ expressed by that native order class.
 - Persist exact entry, cancel, and hedge ids. Use JSON-safe dict/list state, or
   normalize restored lists before calling set-only methods such as discard().
 - A one-shot scheduled runner is invalid for a live sub-minute deadline.
-  Choose a continuous runtime window for the strategy's timezone/days/windows,
-  or `always_on` until that generalized product mode exists.
+  Use `deploymentMode="scheduled"` with `cadence.type="continuous_window"` for
+  the strategy's operating timezone, days, and session hours (such as
+  `09:30` to `16:00` `America/New_York`, Mon-Fri for US stocks/options),
+  reserving `always_on` only for genuinely 24/7 strategies or explicit 24/7
+  owner requests.
 
 ## Required regression coverage
 
@@ -566,7 +594,7 @@ Keep production-gated coverage for:
   lifecycle.
 
 
-## Observation basis and failure timeline
+## Observation basis and incident timeline
 
 Before proposing fill arithmetic, establish whether this broker-facing source
 reports cumulative filled quantity, a per-fill delta, or position snapshots.
@@ -584,10 +612,10 @@ callback delivery and each iteration phase. A scan that occupies the whole
 available interval prevents dispatch even when the configured sleeptime is short.
 Explain that causal timing and gather the complete timeline before tuning it.
 
-When an failure cannot be explained, keep several causes open (deployment,
+When an incident cannot be explained, keep several causes open (deployment,
 process lifetime, saved versus deployed revision, broker order state, strategy
 control flow) and collect evidence in that order. Then name the telemetry that
-would explain the next failure automatically. Cover each item:
+would explain the next incident automatically. Cover each item:
 
 - Process and session lifetime: process start, stop and restart, session or
   run identity, and the exact deployed revision.

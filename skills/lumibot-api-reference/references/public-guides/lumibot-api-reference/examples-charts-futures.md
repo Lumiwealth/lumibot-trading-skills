@@ -1,5 +1,3 @@
-> PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 # LumiBot examples: charts, futures, fees and quotes
 
 Charting with add_ohlc/add_line/add_marker, Heikin Ashi, crypto futures, explicit and continuous futures, backtest fee setup, quotes, smart limit orders, Greeks, live SMA and retroactive indicators.
@@ -241,9 +239,9 @@ class OptionsStrategy(Strategy):
 # Backtest with per-contract options fees
 if __name__ == "__main__":
     if IS_BACKTESTING:
-        # Use per_contract_fee for options (IBKR standard: $0.65/contract/leg)
-        # A 40-contract spread order will cost 40 x $0.65 = $26.00 per leg
-        trading_fee = TradingFee(per_contract_fee=0.65)
+        # Use per_contract_fee for options (default Robinhood/Alpaca-tier: $0.04/contract/leg)
+        # A 40-contract spread order costs 40 x $0.04 = $1.60 per leg
+        trading_fee = TradingFee(per_contract_fee=0.04)
 
         results = OptionsStrategy.backtest(
             None,  # datasource_class

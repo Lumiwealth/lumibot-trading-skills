@@ -1,5 +1,3 @@
-# PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
 """Complete reusable cancel/late-fill/hedge lifecycle.
 
 Strategy subclasses supply their own investment-policy inputs. The controller

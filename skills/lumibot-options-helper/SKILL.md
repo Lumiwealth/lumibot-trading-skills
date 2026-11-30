@@ -3,22 +3,9 @@ name: lumibot-options-helper
 public-name: options-strategies
 visibility: public
 title: "Options Strategies in LumiBot"
-description: "Use as the focused mandatory skill for LumiBot options code fixes, options no-trade rescue, OptionsHelper usage, options chains, option market evaluation, expirations/expiries, strikes, legs, spreads, liquidity, and spread order helpers. Load this exact skill before editing options code; lumibot-api-reference alone is not enough for options fixes."
+description: "Only for LumiBot strategy code that trades options (writing or fixing it, a bot placing no option trades, OptionsHelper and spread helpers in code). Never for a chat question, idea or order about an option, which uses direct-trading."
 ---
 > PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-
-## Loading this same guide in different clients
-
-This canonical file is used internally and externally without rewriting. In
-clients with native skills, use the advertised skill-loading and resource tools;
-these may be named `load_skill` and `load_skill_resource`. In the BotSpot MCP,
-use `skills` with action=list or action=get. The frontmatter's `name` is the
-canonical skill identity and `public-name` is its compatible MCP discovery name.
-For a qualified canonical resource identity, use that public-name as MCP name
-and pass the unchanged relative reference path. Native resource tools use their
-advertised resource identities. Discover the actual tools before calling them;
-a tool name in an example does not install that tool in another client.
-
 --------------------------------------------------------------
 OPTIONSHELPER COMPONENT
 --------------------------------------------------------------
@@ -139,6 +126,11 @@ behavior. Preserve an explicitly requested historical-only/live-order boundary.
 
 OptionsHelper is a utility component for constructing and managing various options strategies.
 
+Every Python options strategy you write or edit must follow FAST OPTION
+STRATEGIES (BACKTEST SPEED) below: expensive option work (chain, expiry,
+strike or delta search, quotes, greeks) runs once per entry decision, never on
+every iteration. Caching the chain alone is not enough.
+
 The complete accounting implementation is `references/package-cost.py`. Load
 that existing resource when implementing confirmed package cost. Use its complete
 `PackageSessionState` owner in the saved strategy. Call its actual
@@ -184,7 +176,7 @@ Basic Utility Functions:
    - Use keyword arguments. `underlying_price` is required and must be a float (do not pass `expiry` as arg #2).
 5. calculate_multileg_limit_price(orders, limit_type) -> Optional[float]
 6. evaluate_option_market(option_asset, max_spread_pct=None) -> OptionMarketEvaluation
-   - Returns a dataclass with: bid, ask, last_price, spread_pct, spread_too_wide, missing_bid_ask, missing_last_price, buy_price, sell_price, used_last_price_fallback, max_spread_pct, data_quality_flags. Always log the evaluation and only place orders if OptionsHelper.has_actionable_price(evaluation) returns True; otherwise log the flags and skip.
+   - Returns a dataclass with: bid, ask, last_price, spread_pct, spread_too_wide, missing_bid_ask, missing_last_price, buy_price, sell_price, used_last_price_fallback, max_spread_pct, data_quality_flags. Only place orders if OptionsHelper.has_actionable_price(evaluation) returns True; otherwise log the flags and skip. Log an evaluation when it decides or blocks an entry or exit, not on every repeated exit check of a held leg.
    - Legacy helper check_option_liquidity(...) still exists but generated code should migrate to evaluate_option_market.
 7. has_actionable_price(evaluation) -> bool
    - Convenience helper to confirm evaluation.buy_price is finite, positive, and not blocked by spread filters.
@@ -372,6 +364,9 @@ USAGE
     def on_trading_iteration(self):
         underlying_asset = Asset("SPY")
         today = self.get_datetime().date()
+        if self.vars.get("last_entry_try") == today:
+            return  # entry search runs once per day, not every iteration
+        self.vars.last_entry_try = today
         if self.vars.get("options_chains") is None or self.vars.get("options_chain_date") != today:
             self.vars.options_chains = self.get_chains(underlying_asset)
             self.vars.options_chain_date = today
@@ -391,6 +386,227 @@ USAGE
             )
             if option:
                 self.log_message(f"Found valid option: {option}", color="green")
+
+FAST OPTION STRATEGIES (BACKTEST SPEED)
+
+Option backtests are slow when the strategy repeats expensive work on every
+iteration. Each chain lookup, expiry search, delta search, quote, or greeks call
+can load option data, so code that repeats them every minute can take hours to
+backtest a month. Write Python option strategies so the expensive work happens
+once per entry decision.
+
+These are speed guidelines only. Never change the user's trading rules to make
+a strategy faster: keep the entry days and times, days to expiry, strike or
+delta targets, wing widths, sizing, and exits exactly as the user asked. If a
+speed change would alter a rule, keep the rule.
+
+1. Match `sleeptime` to the rule. A once-a-day or once-a-week rule with no
+   intraday timing steps daily: `self.sleeptime = "1D"`. Use a minute step only
+   when the rule needs an intraday time (for example "at 10:30 AM") or intraday
+   exit monitoring, and then guard the entry work as in rule 2.
+2. Act at the entry time, not on every iteration. Return early unless it is the
+   entry day and time, no position is open, and today's entry was not already
+   attempted. Record the attempt in `self.vars` so a failed search is not
+   repeated every minute for the rest of the day.
+   A named time window has a start and an end: "Monday morning" means only
+   inside the morning session (09:30 to 12:00 New York unless the user says
+   otherwise), "near the close" means the last part of the session. Guard both
+   ends, and say the assumed window in the answer.
+3. Fetch the chain once per day and reuse it. Cache `self.get_chains(...)` in
+   `self.vars` with the date, and pass it on (`find_strike_for_delta` accepts
+   `chains=chains`).
+4. Choose the expiry and strikes once per entry, not per iteration. Store the
+   chosen contracts in `self.vars` and use them for exits.
+5. When the user did not ask for delta, select strikes from the underlying
+   price and the chain's strike list (percent from spot, or a fixed distance).
+   When delta is required, call `find_strike_for_delta(...)` once per leg per
+   entry. Derive the other legs from that strike (for example a $5 wing).
+6. Never loop over every strike calling `get_quote`, `get_last_price`,
+   `get_greeks`, `get_delta_for_strike`, or `evaluate_option_market` one by one.
+   Evaluate only the few contracts you are about to trade.
+7. Check exits only while a position is open, using the stored legs. Make the
+   open-position check the first thing in `on_trading_iteration`: manage exits
+   and return, so no chain, expiry, or strike search runs while a position is
+   held, even with a daily step. Decide "is a position open" from the actual
+   option positions (`self.get_positions()`), not only from `self.vars`, so a
+   restart cannot open a second structure.
+8. Log decisions (entry, skip reason, exit), not every evaluation. While a
+   position is held or an entry is blocked, do not log on every iteration: a
+   minute strategy that prints "holding" or "skip: position already open" each
+   minute writes 390 lines a day and slows the backtest. Log a repeating reason
+   at most once per day (keep the last logged reason and date in `self.vars`).
+9. When you speed up an existing options strategy, sort each change into one
+   of two kinds.
+   - Speedups that can never change a trade, so make them without asking:
+     fetch the chain once per day and reuse it; do not search expiries or
+     strikes, price contracts or compute greeks while a position is already
+     open, or outside the entry window the strategy itself defines (if its
+     rules say "once per trading day", the window closes after that day's
+     entry attempt); remove loops whose results are never used; log decisions,
+     not every minute. Find every such call (expiry selection, strike or delta
+     searches, contract searches, quotes, greeks, and budget checks that fail
+     and retry all day), not only the chain lookup.
+   - Changes that could alter trades, such as checking entry conditions less
+     often than the strategy's own rules say: explain the trade-off and ask
+     before making them. If the rules truly require checking every minute, make
+     the safe speedups and tell the user which rule would need to change for
+     more speed.
+   Removing only an unused greeks loop while the search still runs every
+   minute inside a once-a-day rule is not a speed fix.
+   A speed fix usually moves several blocks; save it with `replace_file` and the
+   complete `main.py` rather than several patches, then read it back.
+
+Example: weekly put credit spread at a fixed time (minute step, guarded):
+
+    from datetime import timedelta
+    from lumibot.components.options_helper import OptionsHelper
+    from lumibot.entities import Asset
+    from lumibot.strategies.strategy import Strategy
+
+    class BotSpotStrategy(Strategy):
+        def initialize(self):
+            self.sleeptime = "1M"  # the rule needs 10:30 AM entry and intraday exits
+            self.options_helper = OptionsHelper(self)
+            self.underlying = Asset("SPY", asset_type=Asset.AssetType.STOCK)
+            self.vars.legs = None          # set only while a spread is open
+            self.vars.last_entry_try = None
+
+        def on_trading_iteration(self):
+            now = self.get_datetime()
+            if self.vars.legs is not None:
+                self.check_exits()         # exits only while a position is open
+                return
+            if now.weekday() != 0 or (now.hour, now.minute) < (10, 30):
+                return                     # cheap return on every other minute
+            if self.vars.last_entry_try == now.date():
+                return                     # one entry attempt per entry day
+            self.vars.last_entry_try = now.date()
+            self.open_spread(now)
+
+        def open_spread(self, now):
+            price = self.get_last_price(self.underlying)
+            chains = self.get_chains(self.underlying)  # once per entry
+            if not price or not chains:
+                self.log_message("Skip entry: no price or chain")
+                return
+            expiry = self.options_helper.get_expiration_on_or_after_date(
+                now.date() + timedelta(days=30), chains, "put",
+                underlying_asset=self.underlying)
+            if expiry is None:
+                self.log_message("Skip entry: no expiry with data")
+                return
+            short_strike = self.options_helper.find_strike_for_delta(
+                underlying_asset=self.underlying, underlying_price=float(price),
+                target_delta=-0.20, expiry=expiry, right="put", chains=chains)
+            if short_strike is None:
+                self.log_message("Skip entry: no 20 delta strike")
+                return
+            orders = self.options_helper.build_put_vertical_spread_orders(
+                self.underlying, expiry, short_strike, short_strike - 5, 1)
+            if orders and self.options_helper.execute_orders(orders):
+                self.vars.legs = {"expiry": expiry, "short": short_strike,
+                                  "long": short_strike - 5}
+                self.log_message(f"Opened put spread {short_strike}/{short_strike - 5} {expiry}")
+
+        def check_exits(self):
+            # Price only the held legs. When the user's take-profit, stop, or
+            # expiry rule hits, submit the closing orders for those legs and
+            # set self.vars.legs = None. Write the full rule logic here.
+            ...
+
+For a once-a-day rule with no time of day, use `self.sleeptime = "1D"` and the
+same structure: exits for the stored legs when a position is open, otherwise
+one entry attempt per day. For strikes a percent from spot, round
+`price * 0.98` to the nearest listed strike from the cached chain instead of
+pricing strikes one by one.
+
+POSITION LIFECYCLE FOR OPTION STRUCTURES
+
+Mechanical option strategies often break on position bookkeeping, not on the
+trade idea. Keep the user's rules exactly and follow these patterns:
+
+1. Decide "a structure is open" from the broker, not only from `self.vars`:
+   any option position on the underlying (long or short) from
+   `self.get_positions()`, or any active order from `self.get_orders()` where
+   `order.is_active()`, means do not open another one. A long wing counts too.
+2. When the tracked legs are no longer in `self.get_positions()` and no closing
+   order is still active, clear the tracked state (`self.vars.legs = None`) so
+   the next eligible period can enter again. Do this at the top of each
+   iteration, before the entry check.
+3. Open at most one package per rule period: record the period you entered in
+   (`self.vars.last_entry_day` or the ISO week) when the entry order is placed,
+   and do not clear that record when the position closes. An exit fill on the
+   same day must not allow a second same-day entry.
+4. Submit every leg of a structure as one package with `execute_orders(...)`
+   and close it as one package; do not track legs separately.
+5. The wheel is a cycle with a stored stage: `"put"` (sell a cash-secured put),
+   then, after that put is gone and the account holds at least 100 shares it did
+   not hold before (assignment), `"call"` (sell a covered call on those shares),
+   then back to `"put"` once the shares are gone. Never sell the call just
+   because shares exist; never sell a new put while the put or the shares are
+   still held.
+
+    def on_trading_iteration(self):
+        today = self.get_datetime().date()
+        options_held = [p for p in self.get_positions()
+                        if p.asset.asset_type == "option" and p.asset.symbol == "SPY"]
+        working = [o for o in self.get_orders() if o.is_active()]
+        if self.vars.legs is not None and not options_held and not working:
+            self.vars.legs = None          # the structure is gone: clear it
+        if self.vars.legs is not None or options_held or working:
+            self.check_exits()             # manage the open structure only
+            return
+        if self.vars.last_entry_day == today:
+            return                         # one package per day, even after an exit
+        self.vars.last_entry_day = today
+        self.open_structure()              # sets self.vars.legs on success
+
+REFERENCE OPTION STRATEGIES (PLAIN PYTHON, FAST)
+
+A structure on one underlying (spread, ratio, straddle, strangle, condor,
+butterfly, calendar), strikes by dollars, percent or delta, VIX or greek filter:
+type no code. Save `strategy-building-core:references/option-legs-example.py`
+with `replace_file` sourceResourceKey; the wheel:
+`strategy-building-core:references/wheel-example.py`.
+A plain condor, spread or butterfly is never a reason to open the files below.
+Only for a rule neither ready file has a setting for, adapt one (skill_name
+"lumibot-options-helper", file_path "references/reference-strategies/" plus
+`iron-condor.py`, `vertical-spread.py` or `butterfly.py`).
+
+The shared shape: fetch the chain once per entry day; pick expiry and strikes
+once at entry; hold the contract `Asset` objects in `self.vars`; price only the
+held legs in the exit checks; no greeks or delta calls in the per-iteration loop;
+`sleeptime` no finer than the rules need (`"1D"` for daily rules, a few minutes
+when an entry time or price exit needs intraday checks).
+
+To pick strikes by delta for several legs at once on LumiBot 4.6.50 or later,
+read one chain snapshot per expiry and side at entry instead of probing strikes
+one by one:
+
+    rows = self.oh.get_option_chain_snapshot(und, expiry, "put", chains=chains)
+    rows = [r for r in rows if r["delta"] is not None]
+    short = min(rows, key=lambda r: abs(abs(r["delta"]) - 0.16))["strike"]
+
+Each row has `strike`, `price`, `bid`, `ask`, `implied_volatility` and `delta`.
+`find_strike_for_delta(...)` once per leg per entry is also fine.
+
+OPTIONS BACKTEST DATA
+
+Options backtests run on the customer's own data, and `start_backtest` picks it:
+their linked Alpaca account (history from February 2024, stock and ETF options,
+not SPX), else a Polygon key. Never ask which source. When the start is refused
+because nothing is linked, say no backtest started and that they need to link
+Alpaca (or save a Polygon key); the Connect Alpaca card goes with it. Never convert the strategy to an AI-powered design, to stocks, or to
+another asset just to get a backtest to run.
+
+After building or changing an option strategy, tell the user in plain words
+when it enters and every way it exits (for an iron condor: the profit target,
+the loss limit, and the time or expiry exit), with the numbers you chose.
+
+Limits to tell the user when presenting an options backtest on Alpaca data:
+fills use trade prices, not bid and ask, so the bid-ask spread cost is not in the
+result; history starts in February 2024; SPX and other index options are not
+available. Say this in plain words next to the results.
 
 FIRST-CYCLE OPTIONS RESCUE
 
@@ -447,7 +663,7 @@ through every entry-quote and pre-entry hedge-preparation caller. Improving a
 small stock-prefetch loop does not finish a repair when per-option reads and
 repeated order refreshes still dominate the supplied profile. Complete the
 supported optimization, read back the saved files and resolve in-scope review
-findings in the same turn. Keep user pricing and eligibility unchanged.
+findings in the same turn. Keep customer pricing and eligibility unchanged.
 
 This skill has no supplementary reference files: load_skill returned its full
 content. The quote reader belongs to a different skill. Use these exact pairs:
@@ -457,7 +673,7 @@ reader, `load_skill_resource(skill_name="lumibot-api-reference",
 file_path="references/quote-snapshot-example.py")`.
 A RESOURCE_NOT_FOUND result means the requested pair is wrong; inspect the
 advertised catalog, correct that pair and continue. It does not mean the
-user must resolve a blocker or that authorized coding must stop. Do not
+customer must resolve a blocker or that authorized coding must stop. Do not
 request `references/components-overview.md` from lumibot-options-helper.
 
 Call file tools using their visible input schema. Put `path`, `editHandle` and
