@@ -25,6 +25,7 @@ after an assignment, so for only a put on a set day save option-legs-example.py 
 """
 from datetime import date, datetime, timedelta
 
+from lumibot.components.options_helper import OptionsHelper  # type: ignore[import-not-found]
 from lumibot.credentials import IS_BACKTESTING  # type: ignore[import-not-found]
 from lumibot.entities import Asset, Order  # type: ignore[import-not-found]
 from lumibot.strategies import Strategy  # type: ignore[import-not-found]
@@ -45,6 +46,7 @@ class Wheel(Strategy):
 
     def initialize(self) -> None:
         self.sleeptime = "1D"
+        self.options_helper = OptionsHelper(self)
         self.vars.credits = {}  # option key -> credit received per contract
 
     @staticmethod
@@ -109,21 +111,19 @@ class Wheel(Strategy):
         if not expiries:
             return None
         expiry = min(expiries, key=lambda e: abs((e - target).days))
-        strikes = next((sorted(float(s) for s in v) for k, v in table.items() if self._as_date(k) == expiry), [])
-        strikes = [s for s in strikes if (s > price if right == "call" else s < price)]
-        wanted = p["call_delta"] if right == "call" else p["put_delta"]
-        best, best_gap = None, None
-        for strike in strikes:
-            option = Asset(p["symbol"], asset_type="option", expiration=expiry, strike=strike, right=right)
-            greeks = self.get_greeks(option, underlying_price=price)
-            if not greeks or greeks.get("delta") is None:
-                continue
-            gap = abs(abs(greeks["delta"]) - wanted)
-            if best_gap is None or gap < best_gap:
-                best, best_gap = strike, gap
+        wanted = abs(float(p["call_delta"] if right == "call" else p["put_delta"]))
+        target_delta = wanted if right == "call" else -wanted
+        best = self.options_helper.find_strike_for_delta(
+            underlying_asset=underlying,
+            underlying_price=float(price),
+            target_delta=target_delta,
+            expiry=expiry,
+            right=right,
+            chains=chains,
+        )
         if best is None:
             return None
-        return Asset(p["symbol"], asset_type="option", expiration=expiry, strike=best, right=right)
+        return Asset(p["symbol"], asset_type="option", expiration=expiry, strike=float(best), right=right)
 
     def _sell(self, option: Asset, contracts: int) -> None:
         price = self.get_last_price(option)

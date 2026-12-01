@@ -22,6 +22,14 @@ the scan. When the strategy explicitly says to close the unhedged leg after a
 bounded number of hedge attempts, count actual broker rejections. After the
 last refusal, submit one closing order for the still-unhedged filled quantity
 of the original contract, keep its order record and reconcile its outcome.
+Distinguish a permanent account-level refusal (for example `"not approved"`,
+`"not permitted"`, or `"account type"` for short selling) from a temporary
+refusal (such as hard-to-borrow or GTC): always inspect the broker rejection
+reason text at runtime (as in `independent-order-obligations-example.py`'s
+`_is_account_short_block`) so permanent account-not-approved refusals close the
+unhedged call and halt new entries on the first refusal (0 retries), while
+never disabling `hedge_retries` globally so temporary/hard-to-borrow refusals
+still retry once before selling back.
 
 ### Strategies that may wait on one order globally
 

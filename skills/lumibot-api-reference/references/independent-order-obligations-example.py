@@ -60,6 +60,8 @@ class HedgedOptionScanner(Strategy):
         for name, default in (("entries", {}), ("hedges", {}), ("rest_until", {})):
             if not isinstance(self.vars.get(name), dict):
                 setattr(self.vars, name, default)
+        if not isinstance(self.vars.get("trading_halted"), bool):
+            self.vars.trading_halted = False
         self._rehydrated = False
 
     # ------------------------------------------------------------------ loop
@@ -69,6 +71,8 @@ class HedgedOptionScanner(Strategy):
             self._track_entries()
             for symbol in list(self.vars.hedges):
                 self._reconcile_hedge(symbol)
+            if getattr(self.vars, "trading_halted", False):
+                return  # account-level block (e.g. account cannot short): stop opening new calls
             if any(not rec["cancel_sent"] and not rec["done"] for rec in self.vars.entries.values()):
                 return  # one live entry at a time; a canceled-but-unconfirmed one does not block
         self._scan()
@@ -240,16 +244,39 @@ class HedgedOptionScanner(Strategy):
             if h is not None and h["open"] == order.identifier:
                 self._reconcile_hedge(symbol)
 
+    @staticmethod
+    def _is_account_short_block(order, error):
+        """True when the broker says the account itself is not approved for short selling."""
+        raw = getattr(order, "raw_broker_payload", None)
+        desc = raw.get("statusDescription") if isinstance(raw, dict) else ""
+        reason = " ".join(str(x or "") for x in (
+            error, getattr(order, "error", ""), getattr(order, "status_description", ""), desc,
+        )).lower()
+        if "hard to borrow" in reason or "htb" in reason:
+            return False
+        return any(phrase in reason for phrase in (
+            "not approved", "not enabled", "not permitted", "not authorized",
+            "not allowed to short", "cannot short", "short selling is not", "account type",
+        ))
+
     def on_error_order(self, order, error=None):
         with self._lock:
             h = self.vars.hedges.get(order.asset.symbol)
             if h is None or h["open"] != order.identifier:
                 return
-            # Explicit broker refusal: count it, retry a bounded number of times, never forever.
+            # Explicit broker refusal: permanent account blocks stop without retry; temporary refusals retry once.
             self._hedge_fill(order)
             h["open"], h["open_qty"], h["cancel_sent"] = None, 0.0, False
             h["refusals"] += 1
-            if h["refusals"] > self.parameters["hedge_retries"]:
+            if self._is_account_short_block(order, error):
+                h["blocked"] = True
+                self.vars.trading_halted = True
+                closed = self._close_unhedged_calls(order.asset.symbol)
+                self.log_message(
+                    f"Account cannot short ({error}). Sold back {closed:g} unhedged call contract(s) "
+                    "and halted new entries without retrying. Owner action needed.", color="red"
+                )
+            elif h["refusals"] > self.parameters["hedge_retries"]:
                 h["blocked"] = True
                 closed = self._close_unhedged_calls(order.asset.symbol)
                 self.log_message(f"Hedge for {order.asset.symbol} refused {h['refusals']} times: {error}. "

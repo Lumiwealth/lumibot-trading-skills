@@ -53,6 +53,7 @@ When the customer says "in the money" or "out of the money" with no distance, us
 """
 from datetime import date, datetime, timedelta
 
+from lumibot.components.options_helper import OptionsHelper  # type: ignore[import-not-found]
 from lumibot.credentials import IS_BACKTESTING  # type: ignore[import-not-found]
 from lumibot.entities import (  # type: ignore[import-not-found]
     Asset,
@@ -86,6 +87,7 @@ class OptionLegs(Strategy):
 
     def initialize(self) -> None:
         self.sleeptime = self.get_parameters()["check_every"]
+        self.options_helper = OptionsHelper(self)
         self.vars.legs = None
         self.vars.expiry = None
         self.vars.closed_on = None
@@ -280,19 +282,17 @@ class OptionLegs(Strategy):
             return False
         return True
 
-    def _by_delta(self, expiry: date, strikes: list, right: str, target: float, price: float) -> float | None:
-        best, gap = None, None
-        for strike in strikes:
-            if (right == "call" and strike < price) or (right == "put" and strike > price):
-                continue
-            asset = Asset(self.get_parameters()["symbol"], asset_type="option", expiration=expiry, strike=strike, right=right)
-            greeks = self.get_greeks(asset, underlying_price=price)
-            if not greeks or greeks.get("delta") is None:
-                continue
-            g = abs(abs(greeks["delta"]) - target)
-            if gap is None or g < gap:
-                best, gap = strike, g
-        return best
+    def _by_delta(self, expiry: date, strikes: list, right: str, target: float, price: float, chains: object = None) -> float | None:
+        target_delta = abs(float(target)) if right == "call" else -abs(float(target))
+        best = self.options_helper.find_strike_for_delta(
+            underlying_asset=Asset(self.get_parameters()["symbol"]),
+            underlying_price=float(price),
+            target_delta=target_delta,
+            expiry=expiry,
+            right=right,
+            chains=chains,
+        )
+        return float(best) if best is not None else None
 
     def _pick(self, now: datetime) -> list | None:
         """The listed contracts for every leg, or None when any strike or expiry is missing."""
@@ -318,7 +318,7 @@ class OptionLegs(Strategy):
             unit = unit[0] if unit else p["strike_unit"]
             strikes = by_expiry[expiry]
             if unit == "delta":
-                strike = self._by_delta(expiry, strikes, right, offset / 100, price)
+                strike = self._by_delta(expiry, strikes, right, offset / 100, price, chains=chains)
             elif unit == "wing":
                 strike = last[right] + offset if right in last else None
             elif unit == "percent":
