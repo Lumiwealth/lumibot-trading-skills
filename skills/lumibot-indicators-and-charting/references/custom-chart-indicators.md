@@ -147,7 +147,8 @@ Rules that matter:
   `"fill"` (shades between two outputs), `"background"` (colors the bar's column),
   `"bar_color"` and `"candle"`. Style options (`line_width`, `line_style`, `palette`
   + `color_by`, `shape`, `location`, `text`, `between`, `display`) are listed in
-  the BotSpot indicator conversion guide. A request such as "show a
+  the Pine Script and MQL5 conversion skill's
+  `references/convert-to-botspot.md`. A request such as "show a
   green background when it is bullish" is a `"background"` output on this chart, not
   a separate chart. `step` returns only numbers: a `"background"`, `"bar_color"`
   or `"shape"` output is `1` (or a palette index) on the bars to draw and `None`

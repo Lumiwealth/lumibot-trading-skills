@@ -295,6 +295,7 @@ Basic Utility Functions:
 Order Building Functions (build orders but do not submit them):
 10. build_call_orders(underlying_asset, expiry, call_strike, quantity_to_trade, wing_size) -> Tuple[Optional[Order], Optional[Order]]
 11. build_put_orders(underlying_asset, expiry, put_strike, quantity_to_trade, wing_size) -> Tuple[Optional[Order], Optional[Order]]
+    - Both return `(None, None)` when either leg has missing price (`bool((None, None))` is `True`). Always check `if not orders or any(order is None for order in orders):` (or unpack and check `None`) before reading `.asset` or calling `execute_orders`, or prefer `build_put_vertical_spread_orders` / `build_call_vertical_spread_orders` / `create_order` + `evaluate_option_market`.
 12. build_call_vertical_spread_orders(underlying_asset, expiry, lower_strike, upper_strike, quantity) -> List[Order]
 13. build_put_vertical_spread_orders(underlying_asset, expiry, upper_strike, lower_strike, quantity) -> List[Order]
 14. build_calendar_spread_orders(underlying_asset, strike, near_expiry, far_expiry, quantity, right) -> List[Order]

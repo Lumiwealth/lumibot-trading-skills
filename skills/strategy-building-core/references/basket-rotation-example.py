@@ -13,6 +13,12 @@ Two uses, one file:
 The money is always split across the holdings; it never goes all into the first
 one. Sells go first and buys wait for them to fill, so buys only spend cash that
 is really there. Stocks and ETFs trade whole shares.
+
+Limits: ranks only by gain over `rank_days` with no 200-day moving-average
+proximity or distance filter, no minimum YTD or return filter, and no
+per-holding trailing stop or stop-loss order. When the customer asks for any of
+those rules, write a strategy that implements every requested filter and resting
+stop instead of saving this ready file unchanged.
 """
 import math
 

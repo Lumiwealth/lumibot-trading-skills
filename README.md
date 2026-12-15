@@ -82,11 +82,22 @@ Each skill folder includes a focused `SKILL.md` and on-demand `references/` guid
 
 ## Upgrade to Hosted Cloud Backtests & Live Bots (Free BotSpot MCP)
 
-Skip local Python setup, broker boilerplate, and market data plumbing by connecting the free **BotSpot MCP** server (`https://mcp.botspot.trade/mcp`):
+Skip local Python setup, broker boilerplate, and market data plumbing by connecting the free **BotSpot MCP** server (`https://mcp.botspot.trade/mcp`). Installing this Claude Code plugin automatically registers the remote BotSpot MCP server via `.mcp.json`, or connect directly from any CLI:
+
+**Claude Code CLI (add + sign in with BotSpot OAuth, no API key required):**
 
 ```bash
-claude mcp add --transport http botspot https://mcp.botspot.trade/mcp
+claude mcp add --transport http --scope user botspot https://mcp.botspot.trade/mcp
+claude mcp login botspot
 ```
+
+**OpenAI Codex CLI (auto-starts BotSpot OAuth sign-in):**
+
+```bash
+codex mcp add botspot --url https://mcp.botspot.trade/mcp
+```
+
+Then try your first prompt: *"Show my BotSpot account and backtest a 20/50 SMA crossover on SPY over the last 12 months."*
 
 Learn more or explore live community bots at [botspot.trade/agents](https://botspot.trade/agents?utm_source=github&utm_medium=readme&utm_campaign=lumibot_trading_skills). Every live or paper deployment requires explicit approval on `botspot.trade` before any order can be placed.
 

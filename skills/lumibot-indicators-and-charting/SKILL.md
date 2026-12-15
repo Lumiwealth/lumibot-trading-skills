@@ -55,6 +55,9 @@ Two related contracts live here:
   (`action: "create"`, or `"update"` for a new version). Do not create a
   strategy, plan or backtest for it. `inputs`, `outputs` and `levels` hold
   `InputSpec(...)`, `OutputSpec(...)` and `Level(...)` objects, never dicts.
+  For background shading requests ("make the background red when..."), declare an
+  `OutputSpec(..., "background", "#RRGGBB44")` returning `1` on matching bars and
+  `None` elsewhere (its color lives in `OutputSpec`, never a string from `step`).
   Every save is test-run; if it is refused, fix the named problems and save
   again. Before you reply, check `live_chart` `action: "list"`: a saved indicator
   goes on the chart the person has open, with `add_indicator` and the `chartKey`

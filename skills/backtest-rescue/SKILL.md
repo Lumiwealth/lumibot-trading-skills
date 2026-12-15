@@ -18,8 +18,9 @@ Only a returned real backtest identity can support run diagnostics.
 
 Read a known entrypoint such as `main.py` directly. Before reading optional
 Rules or helper files whose presence is unknown, use `list_files` on the exact
-revision and read only the returned paths. In particular, `rules.json` is
-optional; do not probe for it with `get_file`. If the listing shows no Rules
+revision, wait for its response, and read only the returned paths. In
+particular, `rules.json` is optional; do not probe for it with `get_file` and
+never batch `get_file("rules.json")` alongside `list_files`. If the listing shows no Rules
 file, skip Rules review and continue diagnosing the runtime from the available
 code and logs. Do not create a file merely to make inspection possible.
 
@@ -197,6 +198,7 @@ state using its actual rows before yielding; do not start a duplicate backtest.
   `create_plan` together in one assistant action. After `start_backtest`, use
   `record_external_wait_in_plan` as the single normal mutation; do not try the
   generic plan mutations first.
+- Never call `complete_plan` after `record_external_wait_in_plan` while a wait row is still waiting (end the turn instead). Never pass `status="in_progress"` to `add_plan_item` while an earlier row is unresolved, never reopen completed historical items in `replace_plan_items`, and pass objects with real UUIDs from `get_active_plan` (never bare strings). Whenever any item in `replace_plan_items` or `update_plan_item` carries an `outcome` (including `outcome.status="unsuccessful"` or `"partial"`), set its `status` to `"completed"` (or `"blocked"`/`"skipped"`), NEVER `"in_progress"` or `"waiting"`, and place the new follow-up row after it.
 - Every `create_plan.items[]` object must include a non-empty `label`, a
   non-empty `completionCriteria`, and a valid `status`. Check the complete array
   before the call. Do not use a failed `create_plan` call to discover required
@@ -501,6 +503,26 @@ Options and complex order no-trade pattern:
 - Do not solve this by tightening option filters. A first-cycle options smoke that finds chains and buy prices but logs only "one or more option legs had unusable prices or spreads" is invalid because complex-order validation blocked the activation smoke.
 - Do not add dummy fills, fake option legs, hardcoded proof-only orders, or `if backtesting` branches. The rescue revision must be understandable as a normal strategy that can trade because the entry/order path was made practical.
 
+## Impossible-Rules & Zero-Trade Proactive Recovery
+
+When a backtest finishes with `0` filled trades:
+1. **Rule out fixable bugs first.** Inspect saved `main.py`, `get_backtest_logs`, and indicator/bar outputs for code, symbol/asset construction, data, timezone, sizing, or bar-cadence bugs (for example wrong `Asset(...)` shape, `sleeptime` mismatch, or too-short history). If a bug prevented valid signals, fix it immediately without loosening the user's rules and re-run on the same window.
+2. **Diagnose impossible or contradictory customer rules from evidence.** If the saved code matches the requested rules faithfully and `0` trades occur because the rules are mathematically impossible or mutually exclusive on the tested data (such as `"buy SPY when RSI > 95 AND price < 200-day SMA"`, an inverted bracket with stop loss above entry and take profit below entry on a long stock, an options delta/DTE or wing constraint exceeding account capital or chain liquidity, or an extreme single-bar crash filter like a `40%` 1-hour BTC drop), pinpoint the exact contradiction using the observed indicator/bar/chain distribution or exact order/collateral arithmetic from logs and saved code.
+3. **Explain plainly and offer or run a working alternative.** Never leave the user at a vague dead end. Explain clearly *why* the rules cannot fire (citing the observed numbers or contradiction), keep their saved rules unchanged unless they authorized edits, and proactively propose a concrete working alternative with realistic numbers (or run a clearly labeled working parameter variant when already parameterized and they asked to fix/improve it).
+
+## Capital-Utilization, Symbol-Notional & Anti-Churn Pre-Launch Checks
+
+Before editing or launching a backtest in a rescue or improvement turn:
+- **Check collateral and capital utilization math first:** Compute `int(cash // (strike * 100))` for cash-secured options (or `cash // notional` for shares/futures). Never make a mathematical no-op sizing edit such as raising `max_puts` from `1` to `2` on `$100,000` SPY (`~$60,000`/put -> still `1` contract, leaving `$40,000` dead idle cash). When cash-secured collateral caps utilization, diagnose idle cash explicitly and propose/test real structural levers: defined-risk credit spreads (`5x-10x` capital efficiency), early `take_profit` (`50%-70%`), shorter DTE (`7-21` DTE), trend/volatility drawdown filters (`200-day SMA` / `VIX` cap), or idle-cash deployment.
+- **Verify symbol notional and provider support before launching a symbol switch:** Alpaca DOES list `SPX`/`XSP` index options (BotSpot supplies index bars automatically), while `NDX`/`RUT`/`VIX`/`XND` options are not listed on Alpaca (use `QQQ`/`IWM`). Never blindly launch a guaranteed `0`-trade `$100,000` cash-secured `SPX` wheel (`1` contract needs `~$600,000 > $100,000`): explain the collateral wall upfront and adapt to defined-risk SPX spreads, `XSP` (`1/10` size), `SPY`, or higher capital.
+- **Anti-churn single-launch discipline:** Finish all edits before calling `start_backtest` (or `start_parameter_experiment`) ONCE per turn. Never launch multiple redundant single backtests in one turn, never backtest cosmetic edits to dead/inactive code paths (e.g., patching `_take_profits` when `take_profit=None`), and call `stop_backtest` on any superseded run if you must replace it.
+- **Shared sweep failures, superseded wakes & zero raw run IDs:** Never show raw run UUIDs or 8-hex-char run ID fragments (like `e1fa0bf7` or `cd9253a3-...`) in normal user-facing replies; label runs by date range and human-readable parameter settings (show an ID only if explicitly asked). When multiple or all runs in a parameter experiment fail with the same error, state that single shared error once in plain English ("All 12 variants hit the same bug: ...") and repair the shared bug plus verify on the repaired revision; NEVER print a repetitive multi-row `not available` / `N/A` table. When an older pre-fix sweep finishes after a newer repaired revision already ran, summarize briefly without dumping a stale N/A table, distinguish it clearly from the repaired revision, and if the user authorized a parameter comparison and the crash is fixed (within attempt budget), continue/restart the comparison cleanly instead of quitting.
+- **4,096 MB OOM (`SIGKILL`) first-rescue rule:** When a backtest fails with `4096 MB` OOM (`SIGKILL` / exit `-9` or `137`) or times out, never blindly rerun unchanged: inspect `self.sleeptime`, per-bar `add_line`/`.resample()`, row-by-row `pd.Timestamp(...).tz_convert(...)`, unbounded `self.vars` list growth, live HTTP calls inside `on_trading_iteration`, and option-chain scan width first. For multi-year (`> 6 months`) options or daily/weekly strategies where intraday bars were NOT requested, step `self.sleeptime` up to `"1D"` (or `"60M"` max if intraday checks are strictly required), bound `self.vars` (`deque(maxlen=...)` / scalar state, cache only the latest chain/date), replace live HTTP with `self.get_historical_prices(...)`, and drop high-frequency per-bar `add_line` spam.
+- **IBKR futures ~2-year retention window:** IBKR expired futures (`NQ`, `MNQ`, `ES`, `MES`, `GC`, `MGC`, `CL`, `MCL`, `RTY`, `YM`) retain ~2 years of intraday history (`~2024-09` forward). Default futures backtests to `<= 18 months` or `<= 2 years` (never launch 3+ year IBKR futures runs expecting pre-retention history); on an early-history gap, shift `backtesting_start` forward inside the 2-year window.
+- **Retired data sources:** If asked for one, explain that it is unavailable. Use BotSpot Auto or a supported connected provider: Alpaca or Polygon for options, and IBKR where supported.
+- **High order-rejection blindness:** Always check rejected order counts and failure logs even when `tradeCount > 0`. If `> 20` orders were rejected, diagnose and fix the root cause (margin, omitted `quote_asset=Asset("USDT", ...)` on perpetuals, sizing, or cash) instead of declaring success.
+- **AI-enabled backtest credit guard:** When a user has low remaining AI credits or asks for a long multi-year intraday `aiEnabled=true` backtest, warn plainly about per-bar AI credit burn before calling `start_backtest` and offer a bounded shorter window, daily/weekly cadence, or deterministic pure-Python rules unless AI calls are truly needed.
+
 When to edit:
 - If a structured `STRATEGY_EXECUTION_NOT_READY` or other readiness failure
   contains `issues[].filePaths`, legacy `issues[].files`, or `referencedFiles`
@@ -523,7 +545,8 @@ When to edit:
 
 When not to edit:
 - Do not edit just to hide missing provider credentials, invalid API keys, expired data access, billing/quota blocks, or broker authorization problems. Explain the required setup.
-- Do not keep retrying unsupported or unreliable first-cycle asset paths. BotSpot does not currently support forex trading as a first-class path, spot gold/silver as forex-style markets, or Indian index options such as Nifty, Bank Nifty, Sensex, NSE options, or BSE options as a first-class build/backtest path. For unsupported or mixed market requests, explain the limitation and suggest supported alternatives such as supported crypto pairs, GLD/SLV, gold or silver futures, US-listed stocks/ETFs, US options, or supported futures.
+- Major spot Forex pairs (such as `EUR/USD`, `GBP/USD`, `USD/JPY`, `AUD/USD`) are supported for historical backtesting on BotSpot Auto / Interactive Brokers using base/quote `Asset("EUR", asset_type=Asset.AssetType.FOREX)` + `quote=Asset("USD", asset_type=Asset.AssetType.FOREX)` (never combined strings like `Asset("EURUSD")` or `currency=` kwargs). Match `self.sleeptime` to the signal bar cadence and diagnose real Forex data, session, or parameter issues instead of claiming Forex backtesting is unsupported. Keep live forex execution broker limits separate from historical backtesting and verify broker capabilities from the live manifest.
+- Do not keep retrying truly unsupported first-cycle asset paths such as spot gold/silver as forex-style markets (`XAUUSD`, `XAGUSD`) or Indian index options (`Nifty`, `Bank Nifty`, `Sensex`, NSE/BSE options). For unsupported or mixed market requests, explain the limitation and suggest supported alternatives such as supported IBKR Forex pairs, supported crypto pairs, `GLD`/`SLV`, gold or silver futures (`GC`/`MGC`/`SI`), US-listed stocks/ETFs, US options, or supported futures.
 - Do not run a filled-trade smoke backtest for an alerts-only strategy unless you first convert it into a tradeable strategy with the user's consent. Alerts-only strategies do not place filled trades, so they cannot satisfy the first-backtest success metric as written.
 - Do not rewrite a strategy into a different idea without telling the user. If the needed change materially changes the user's intent, ask one concise clarification.
 

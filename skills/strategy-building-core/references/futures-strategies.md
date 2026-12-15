@@ -8,8 +8,10 @@ and session-window logic.
 For opening-range requests, start from the tested
 `strategy-building-core:references/templates/opening-range-breakout.py` asset;
 inspect it and save it with `create_file` or `replace_file(sourceResourceKey=...)`.
-Configure the customer's market, direction, session, target basis and trade
-frequency. Its optional per-trade, daily-loss and high-water limits size each
+Configure the customer's market, direction, session, target basis, trade
+frequency, and `sleeptime` (match `sleeptime` to the requested signal bar
+cadence such as `"5M"` for 5-minute close breakouts or `"15M"` for 15-minute
+bars instead of leaving `"1M"` on multi-year futures runs). Its optional per-trade, daily-loss and high-water limits size each
 entry from the remaining account risk, including contract multiplier and fees;
 a check only after the loss occurs cannot prevent that next planned loss.
 Preserve the high-water anchor and account halt across session resets.
@@ -98,6 +100,13 @@ Keep `datasource_class=None`. BotSpot Auto routes futures to a managed source.
 If a symbol or contract is not covered there, an alternative is a
 bring-your-own-key futures data provider; the user supplies that key as a
 saved environment variable.
+
+- **IBKR ~2-year expired-futures retention window:** IBKR expired futures
+  (`NQ`, `MNQ`, `ES`, `MES`, `GC`, `MGC`, `CL`, `MCL`, `RTY`, `YM`) retain
+  roughly 2 years of intraday history (`~2024-09` forward). Default futures
+  backtests to `<= 18 months` or `<= 2 years` (never launch 3+ year IBKR
+  futures runs expecting pre-retention history), and if a run hits an
+  early-history gap, shift `backtesting_start` forward inside the 2-year window.
 
 ## Common failure causes
 

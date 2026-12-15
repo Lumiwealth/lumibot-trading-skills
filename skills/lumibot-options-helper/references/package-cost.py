@@ -20,6 +20,7 @@ def confirmed_leg_fill(order: Any) -> tuple[Decimal, float] | None:
     return quantity, float(price)
 
 
+# confirmed_package_cost returns total signed entry cash in dollars (already includes quantity * asset.multiplier; never multiply by 100 again).
 def confirmed_package_cost(orders: list[Any]) -> float | None:
     from decimal import Decimal
     if not orders:

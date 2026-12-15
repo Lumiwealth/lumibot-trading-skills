@@ -16,7 +16,7 @@ Fast on purpose: it does nothing during the break or after the stop, reads one i
 bar and writes one log line only on a day the loss stop fires.
 
 Limits: it goes long when Supertrend is green and short when it is red (ATR `atr_length`, multiplier
-`multiplier`; default 10 and 3). It trades the whole futures session, evenings included, and is flat
+`multiplier`; default 10 and 3). It has NO per-trade resting stop-loss order, NO profit target, and NO daily trade cap; do NOT copy it for a generic futures scalp or bracket-order request (write a scalper with a resting bracket stop + target + daily trade cap instead). It trades the whole futures session, evenings included, and is flat
 from `flat_from` to `flat_to` (default 4 to 6 PM New York) and over weekends. Contracts = the
 day's starting balance / `dollars_per_contract` (default $50,000), at least 1, fixed for the day; say
 what one point of one contract is worth in dollars. The loss stop is checked every minute,
@@ -139,7 +139,13 @@ class FuturesSupertrend(Strategy):
         target = want * float(size)
         self._send(asset, abs(target), "buy" if target > 0 else "sell")
 
-    def on_abrupt_closing(self) -> None:  # bot stopped: its orders go, the position stays
+    def on_abrupt_closing(self) -> None:  # bot stopped: its own symbol's orders go, others stay
+        sym = getattr(getattr(getattr(self, "vars", None), "asset", None), "symbol", None)
+        if sym and hasattr(self, "get_orders"):
+            own = [o for o in self.get_orders() if getattr(getattr(o, "asset", None), "symbol", None) == sym and o.is_active()]
+            if own:
+                self.cancel_open_orders(orders=own)
+            return
         self.cancel_open_orders()
 
 

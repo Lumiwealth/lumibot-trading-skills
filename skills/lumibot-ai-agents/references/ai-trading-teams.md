@@ -23,8 +23,12 @@ team-specific shapes.
   prompt and a bounded evidence set.
 - The final trading agent must say which upstream advice it accepted or
   rejected and why, so `agent_detail.parquet` is useful later.
-- Default AI decisions to daily and normally no more frequently than hourly for
-  intraday workflows. Gate agent calls to named decision windows. Before saving
+- Default AI decisions to pure-Python weekly or event gating (zero LLM wakes on
+  quiet/unchanged bars, using `self.sleeptime = "7D"`, a `self.vars` `week_key`
+  gate, or `agent.run_if_triggered(...)` BEFORE calling any researcher) for
+  swing, turnaround discovery, weekly media, and disclosure-copy bots. Use daily
+  only when daily reviews are requested, and normally no more frequently than
+  hourly for intraday workflows. Gate agent calls to named decision windows. Before saving
   an explicitly requested cadence below 10 minutes, quantify that a one-minute
   US-session loop is about 390 cycles and at least 780 initial model calls for
   the minimum two-agent topology, warn about credits, latency and provider
@@ -51,7 +55,7 @@ Reusable shapes, not hard-coded names:
   `risk_trader`) that reads the upstream summaries plus live broker state,
   applies its plain-language risk rules, and places the orders itself.
 
-For first builds keep the team small enough to validate: one researcher, one trader, a daily cadence and short prompts. Preserve an
+For first builds keep the team small enough to validate: one researcher, one trader, a pure-Python weekly/event gate (or daily cadence when explicitly requested), and short prompts. Preserve an
 explicit open universe or larger team instead of narrowing it for validation.
 
 ## Parallel Committee Execution & Backtest Speed

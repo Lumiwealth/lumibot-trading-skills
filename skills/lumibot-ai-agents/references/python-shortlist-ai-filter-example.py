@@ -8,6 +8,8 @@ then trades what the AI did not reject. The AI agent never trades.
 
 Save sp500_universe.py beside this file with
 create_file(sourceResourceKey="strategy-building-core:references/sp500_universe.py").
+Keep the adapted file concise (~100 to 130 lines): do not add unrequested
+add_ohlc / add_line / add_marker plotting loops over the screened universe.
 """
 import math
 
@@ -91,15 +93,16 @@ class ShortlistThenAiFilter(Strategy):
             if symbol not in keep:
                 self.submit_order(self.create_order(symbol, quantity, "sell"))
         budget = float(self.portfolio_value) / slots
-        for symbol in keep:
-            if symbol in held:
-                continue
-            price = self.get_last_price(symbol)
+        candidates = [Asset(symbol) for symbol in keep if symbol not in held]
+        quotes = self.get_quotes(candidates) if candidates else {}
+        for asset in candidates:
+            quote = quotes.get(asset)
+            price = (quote.price or quote.mid_price) if quote is not None else None
             if not price or price <= 0:
                 continue
             quantity = math.floor(min(budget, float(self.cash)) / (float(price) * 1.01))
             if quantity > 0:
-                self.submit_order(self.create_order(symbol, quantity, "buy"))
+                self.submit_order(self.create_order(asset, quantity, "buy"))
 
 
 if __name__ == "__main__":

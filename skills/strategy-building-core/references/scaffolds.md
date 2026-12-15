@@ -133,13 +133,15 @@ Avoid:
 
 ## supported_starter_first_cycle_smoke
 
-Best when the user asks for a sample, starter, demo, or first BotSpot strategy
-but does not specify a detailed method.
+Best when the user asks to build a starter, sample, demo, first BotSpot
+strategy, or gives a direct broad build request ("Help me build a trading
+strategy", "grid bot for stocks", "trading robots") without specifying every
+detail.
 
 Template contract:
 - If the user named a concrete supported market, use the matching template
   above.
-- If the user did not name a market and this is a sample/default build, use a
-  simple SPY stock/ETF starter and explain the default after tool execution.
-- If the user did not name a market and did not ask for a sample/default build,
-  ask one concise clarification before generation.
+- If the user did not name a market on a direct build/starter request, default
+  immediately to a simple SPY stock/ETF v1 starter (`create_strategy` ->
+  `replace_file` -> `start_backtest`), state the v1 defaults clearly after tool
+  execution, and invite them to customize the symbol, rules, or timeframe next.

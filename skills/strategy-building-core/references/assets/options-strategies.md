@@ -28,3 +28,13 @@ Rescue guidance:
 - Inspect logs for option-chain, expiration, strike, and quote messages.
 - Query orders and trades. If orders are empty but chains/prices exist, trace each entry condition, its actual inputs, and contract availability. An unsatisfied requested condition is not itself a code defect.
 - Make normal revisions only. Explain the technical defect repaired and verify that the requested trading rules and option structure remain intact.
+
+Options Backtest Speed & Batching:
+- Match `self.sleeptime` to the strategy's actual check cadence (such as `"1D"` for daily/weekly rules or `"1H"` for hourly checks) instead of polling `"1M"` and skipping most iterations.
+- Cache `self.get_chains(underlying)` once per trading day in `self.vars` (keyed by date) rather than refetching the chain on every bar or entry check.
+- Filter candidate expirations and strikes in pure Python first (narrowing by DTE range and distance from spot) before requesting any option prices, quotes, or Greeks.
+- Batch multi-leg or narrowed candidate pricing with `self.get_last_prices(assets)` or `self.get_quotes(assets)` instead of serial `for` loops calling `get_last_price()` or `get_quote()` one contract at a time (never pass an unbounded full chain of 100+ strikes).
+- Use `OptionsHelper` (`get_expiration_on_or_after_date(..., underlying_asset=...)`, `find_strike_for_delta(..., chains=chains)`, `get_option_chain_snapshot(...)`) instead of manual expiry-probing or strike-by-strike `get_greeks()` loops.
+- Store selected option `Asset` objects in `self.vars` at entry and price only the held legs while a position is open; return early before any chain or strike lookup when already in a trade or outside the entry window.
+- Guard daily/weekly entry attempts with a date latch in `self.vars` so a skipped or missing-quote check does not repeat all day.
+- When speeding up an existing slow options strategy, optimize cadence, caching, and batching without altering entry rules, strike/DTE selection, sizing, profit targets, or stops.

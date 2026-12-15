@@ -82,9 +82,9 @@ class LongShortTrend(Strategy):
   slow = float(close.rolling(p["slow"]).mean().iloc[-1])
   if not (math.isfinite(fast) and math.isfinite(slow)) or fast == slow:
    return 0
-  if fast > slow:
-   return 1
-  return -1
+  self.add_line(f"SMA {p['fast']}", fast, color="blue", asset=self.vars.asset)
+  self.add_line(f"SMA {p['slow']}", slow, color="orange", asset=self.vars.asset)
+  return 1 if fast > slow else -1
  def _entry_quantity(self, price: float) -> float:
   p = self.get_parameters()
   if p["quantity"] is not None:
@@ -151,6 +151,7 @@ class LongShortTrend(Strategy):
    order = self.create_order(asset, quantity, "buy" if direction > 0 else "sell", quote=quote)
    self.vars.entry_order = order
    self.submit_order(order)
+   self.add_marker("Long" if direction > 0 else "Short", float(price), color="green" if direction > 0 else "red", symbol="arrow-up" if direction > 0 else "arrow-down", detail_text=f"SMA {p['fast']}/{p['slow']}", asset=asset)
    return
   if not stops:
    stop_price = self._stop_price(float(position.avg_fill_price), held)

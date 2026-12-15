@@ -82,6 +82,7 @@ class Wheel(Strategy):
     def _take_profits(self, shorts: list) -> bool:
         """Buy back short options that made `take_profit` of their credit; True if any order went out."""
         target = self.get_parameters()["take_profit"]
+        underlying = self._underlying()
         sent = False
         for asset, qty in shorts:
             credit = self.vars.credits.get(self._key(asset))
@@ -90,6 +91,11 @@ class Wheel(Strategy):
                 continue
             if float(price) <= credit * (1 - target):
                 self.submit_order(self.create_order(asset, qty, Order.OrderSide.BUY_TO_CLOSE))
+                spot = self.get_last_price(underlying)
+                if spot:
+                    self.add_marker("Take Profit", float(spot), color="blue", symbol="star",
+                                    detail_text=f"Bought back {asset.right} {asset.strike:g} ({1 - float(price) / credit:.0%} profit)",
+                                    asset=underlying)
                 self.log_message(f"Bought back {asset.right} {asset.strike}: made {1 - float(price) / credit:.0%} of the credit")
                 sent = True
         return sent
@@ -135,10 +141,17 @@ class Wheel(Strategy):
         p = self.get_parameters()
         if any(o.is_active() for o in self.get_orders()):
             return  # wait for the last order to settle
+        underlying = self._underlying()
         shares, short_calls, short_puts = self._holdings()
+        if short_puts:
+            self.add_line("Short Put Strike", float(short_puts[0][0].strike), color="green", style="dashed",
+                          detail_text=f"Short put {short_puts[0][0].strike:g}", asset=underlying)
+        if short_calls:
+            self.add_line("Short Call Strike", float(short_calls[0][0].strike), color="orange", style="dashed",
+                          detail_text=f"Short call {short_calls[0][0].strike:g}", asset=underlying)
         if self._take_profits(short_calls + short_puts):
             return
-        price = self.get_last_price(self._underlying())
+        price = self.get_last_price(underlying)
         if not price:
             return
         if shares >= 100:
@@ -147,6 +160,11 @@ class Wheel(Strategy):
                 call = self._pick("call", price)
                 if call is not None:
                     self._sell(call, contracts)
+                    self.add_line("Short Call Strike", float(call.strike), color="orange", style="dashed",
+                                  detail_text=f"Covered call {call.strike:g}", asset=underlying)
+                    self.add_marker("Sell Call", float(price), color="orange", symbol="arrow-down",
+                                    detail_text=f"Sold {contracts} call(s) @ {call.strike:g} exp {call.expiration}",
+                                    asset=underlying)
                     self.log_message(f"Sold {contracts} covered call(s) at {call.strike}, expiring {call.expiration}")
             return
         if short_puts:
@@ -159,6 +177,11 @@ class Wheel(Strategy):
             self.log_message("Skipped: not enough cash to secure one put")
             return
         self._sell(put, contracts)
+        self.add_line("Short Put Strike", float(put.strike), color="green", style="dashed",
+                      detail_text=f"Cash-secured put {put.strike:g}", asset=underlying)
+        self.add_marker("Sell Put", float(price), color="green", symbol="arrow-up",
+                        detail_text=f"Sold {contracts} put(s) @ {put.strike:g} exp {put.expiration}",
+                        asset=underlying)
         self.log_message(f"Sold {contracts} cash-secured put(s) at {put.strike}, expiring {put.expiration}")
 
 

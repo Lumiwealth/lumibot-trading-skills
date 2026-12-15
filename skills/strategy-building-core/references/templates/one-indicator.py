@@ -15,6 +15,11 @@ resample by hand. A stop or target is one bracket order resting at the broker.
 Size: `allocation` is the share of the account per entry (stocks, ETFs, crypto);
 futures trade `quantity` contracts (1 when not set). Set `quantity` for a fixed
 number of shares or coins instead of `allocation`.
+
+Limits: built-in LumiBot indicators only; never use this file when trading
+signals or labels from a saved custom indicator created or pasted in the
+conversation: attach that saved indicator via `indicators(action="attach")` and
+read it with `self.indicators.get("<key>", asset, version=1)` instead.
 """
 import math
 
@@ -125,7 +130,8 @@ class OneIndicatorBot(Strategy):
         if held > 0 and self.vars.exit_pending:
             return  # the exit order is still working
         if held > 0 and leave:
-            self.cancel_open_orders()  # drop a resting stop or target first
+            if working:
+                self.cancel_open_orders(working)  # drop only this symbol's resting stop or target
             self.submit_order(self.create_order(asset, held, "sell", quote=self.vars.quote))
             self.vars.exit_pending = True
             self.add_marker("Sell", self.get_last_price(asset, quote=self.vars.quote), color="red", symbol="arrow-down", asset=asset)
@@ -137,13 +143,13 @@ class OneIndicatorBot(Strategy):
             if quantity <= 0:
                 return
             if p["stop_pct"] or p["target_pct"]:
-                order = self.create_order(
+                entry_order = self.create_order(
                     asset, quantity, "buy", quote=self.vars.quote, order_class=Order.OrderClass.BRACKET,
                     secondary_stop_price=float(price) * (1 - p["stop_pct"]) if p["stop_pct"] else None,
                     secondary_limit_price=float(price) * (1 + p["target_pct"]) if p["target_pct"] else None)
             else:
-                order = self.create_order(asset, quantity, "buy", quote=self.vars.quote)
-            self.submit_order(order)
+                entry_order = self.create_order(asset, quantity, "buy", quote=self.vars.quote)
+            self.submit_order(entry_order)
             self.add_marker("Buy", float(price), color="green", symbol="arrow-up", asset=asset)
 
 

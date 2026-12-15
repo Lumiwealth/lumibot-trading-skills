@@ -16,6 +16,9 @@ branch's existing helper already refreshes orders. Trace both enabled and
 bypassed paths, including missing quotes, before reusing a phase snapshot;
 avoid duplicate phase reads while retaining the required decision-time refresh.
 
+POSITION-AWARE ORDER INTENT, RATE BUDGET, STALE-CANCEL & `self.vars` (SCHWAB):
+Never hardcode `"buy_to_open"`/`"sell_to_open"` or `"sell_short"`. Check position once for the chosen asset (never `get_position` inside strike loops or `broker_refresh_ttl_seconds=0` on `<=5S` scans; pace scans `<=60` req/min): buys use `"buy_to_close"` if `qty < 0` else `"buy_to_open"`; sells `"sell_to_close"` if `qty > 0` else `"sell_to_open"`. For partial long stock (`0 < long_qty < needed`), split into `"sell"` `long_qty` + `"sell_short"` remainder (`time_in_force="day"`) -- never block to 0 or leave unhedged; pre-existing short stock (`qty < 0`) never counts as a hedge for a new fill. Use `order.is_filled()`/`order.is_active()` (never `"FILLED"` without `"fill"`), retry stale cancels if status reverts from `cancelling` to `new`/`open`, and store only JSON primitives in `self.vars` (no `Order`/`raw_broker_payload`; keep handles in `self._orders`, fence once per entry ID).
+
 
 
 For exits defined relative to entry cost, preserve the user's exact value/profit
@@ -126,6 +129,11 @@ behavior. Preserve an explicitly requested historical-only/live-order boundary.
 
 OptionsHelper is a utility component for constructing and managing various options strategies.
 
+**STOP BEFORE `start_backtest`: COLLATERAL & SYMBOL-NOTIONAL CHECK**
+Before starting ANY cash-secured options backtest or switching symbols (such as SPY -> `SPX`), compute 1-contract collateral `strike * 100` against starting capital (`int(cash // (strike * 100))`):
+- **Impossible notional (`strike * 100 > cash`):** For example, 1 cash-secured `SPX` put around 6,000 requires `~$600,000` (`> $100,000` cash -> guaranteed 0 trades, and SPX is cash-settled so no shares are ever assigned). **DO NOT call `start_backtest` or `start_parameter_experiment`** on a guaranteed 0-trade cash-secured setup. Stop before launching, show the exact collateral math (`~$600,000` vs `$100,000`), and offer workable alternatives: defined-risk SPX credit spreads, `XSP` (`1/10`th SPX size), or higher capital (`$650,000+`).
+- **Capital-utilization ceiling (`int(cash // (strike * 100)) == 1`):** On `$100,000` SPY (`~$600` -> `$60,000`/put), raising `max_puts` from 1 to 2 is a no-op leaving `$40,000` idle cash. Explicitly name structural levers that break the cap: defined-risk credit spreads (`5x-10x` capital efficiency), early `take_profit` (`50%-70%`), shorter DTE (`7-21` DTE), trend/volatility filters (`200-day SMA` / `VIX` cap), or idle-cash deployment.
+
 Every Python options strategy you write or edit must follow FAST OPTION
 STRATEGIES (BACKTEST SPEED) below: expensive option work (chain, expiry,
 strike or delta search, quotes, greeks) runs once per entry decision, never on
@@ -187,6 +195,9 @@ Basic Utility Functions:
 Order Building Functions (build orders but do not submit them):
 10. build_call_orders(underlying_asset, expiry, call_strike, quantity_to_trade, wing_size) -> Tuple[Optional[Order], Optional[Order]]
 11. build_put_orders(underlying_asset, expiry, put_strike, quantity_to_trade, wing_size) -> Tuple[Optional[Order], Optional[Order]]
+    - **NULL-TUPLE TRAP**: Both return `(None, None)` when either leg has missing price. Because `bool((None, None))` is `True` and `len(list((None, None))) == 2`, `orders = list(put_orders or [])` followed by `order.asset` crashes with `AttributeError: 'NoneType' object has no attribute 'asset'`.
+    - ALWAYS guard with `if not orders or any(order is None for order in orders): return` (or unpack `short_order, long_order = ...; if short_order is None or long_order is None: return`) before inspecting `.asset` or calling `execute_orders`. Any leg validator helper must start each loop with `if order is None or getattr(order, "asset", None) is None: return False`.
+    - Prefer `build_put_vertical_spread_orders` / `build_call_vertical_spread_orders` or `create_order` + `evaluate_option_market` when exact strikes are already chosen.
 12. build_call_vertical_spread_orders(underlying_asset, expiry, lower_strike, upper_strike, quantity) -> List[Order]
 13. build_put_vertical_spread_orders(underlying_asset, expiry, upper_strike, lower_strike, quantity) -> List[Order]
 14. build_calendar_spread_orders(underlying_asset, strike, near_expiry, far_expiry, quantity, right) -> List[Order]
@@ -282,7 +293,9 @@ def confirmed_leg_fill(order):
 For combined package accounting, load `references/package-cost.py` and keep
 its complete confirmed-leg and confirmed-package functions. Retain the actual
 built order list; contract quantity is not order-list length. The returned
-signed cost is positive for a debit and negative for a credit; never flip it.
+signed cost is already in total dollars (includes `quantity * asset.multiplier`,
+so never multiply by `100` again), positive for a debit and negative for a
+credit; never flip it.
 
 Retain every submitted leg and apply that evidence to every leg before setting
 package cost. A missing field defaulted to zero must not silently leave the
@@ -365,25 +378,18 @@ USAGE
         underlying_asset = Asset("SPY")
         today = self.get_datetime().date()
         if self.vars.get("last_entry_try") == today:
-            return  # entry search runs once per day, not every iteration
+            return
         self.vars.last_entry_try = today
         if self.vars.get("options_chains") is None or self.vars.get("options_chain_date") != today:
             self.vars.options_chains = self.get_chains(underlying_asset)
             self.vars.options_chain_date = today
         chains = self.vars.options_chains
-
-        # CRITICAL: ALWAYS use get_expiration_on_or_after_date with underlying_asset to find valid expiry with data
-        target_date = self.get_datetime().date() + timedelta(days=21)
+        # CRITICAL: ALWAYS pass underlying_asset to get_expiration_on_or_after_date
         expiry = self.options_helper.get_expiration_on_or_after_date(
-            target_date, chains, "call", underlying_asset=underlying_asset  # REQUIRED to validate data exists
+            today + timedelta(days=21), chains, "call", underlying_asset=underlying_asset
         )
-
         if expiry:
-            # ALWAYS use find_next_valid_option to ensure the option has tradeable data
-            strike = 400  # or calculate based on underlying price
-            option = self.options_helper.find_next_valid_option(
-                underlying_asset, strike, expiry, "call"  # Validates quote/price data exists
-            )
+            option = self.options_helper.find_next_valid_option(underlying_asset, 400, expiry, "call")
             if option:
                 self.log_message(f"Found valid option: {option}", color="green")
 
@@ -400,10 +406,13 @@ a strategy faster: keep the entry days and times, days to expiry, strike or
 delta targets, wing widths, sizing, and exits exactly as the user asked. If a
 speed change would alter a rule, keep the rule.
 
-1. Match `sleeptime` to the rule. A once-a-day or once-a-week rule with no
-   intraday timing steps daily: `self.sleeptime = "1D"`. Use a minute step only
-   when the rule needs an intraday time (for example "at 10:30 AM") or intraday
-   exit monitoring, and then guard the entry work as in rule 2.
+1. Match `sleeptime` to the rule. For multi-year options (> 6 months) without
+   requested intraday bars (weekly/Monday or daily entries with profit/DTE exits),
+   ALWAYS use `self.sleeptime = "1D"` (never `"15M"`/`"5M"` on multi-year chains:
+   causes 4,096 MB OOM `SIGKILL`). Use minutes only when the rule requires an
+   intraday time (e.g., "at 10:30 AM") or intraday bars, guarded as in rule 2.
+   Never accumulate option chains or DataFrames in `self.vars` across bars;
+   overwrite only the latest chain and date.
 2. Act at the entry time, not on every iteration. Return early unless it is the
    entry day and time, no position is open, and today's entry was not already
    attempted. Record the attempt in `self.vars` so a failed search is not
@@ -422,8 +431,12 @@ speed change would alter a rule, keep the rule.
    When delta is required, call `find_strike_for_delta(...)` once per leg per
    entry. Derive the other legs from that strike (for example a $5 wing).
 6. Never loop over every strike calling `get_quote`, `get_last_price`,
-   `get_greeks`, `get_delta_for_strike`, or `evaluate_option_market` one by one.
-   Evaluate only the few contracts you are about to trade.
+   `get_greeks`, `get_delta_for_strike`, or `evaluate_option_market` one by one,
+   AND never pass all listed OTM strikes (100-150+ contracts) into
+   `self.get_last_prices(options)` to scan for a delta or premium target.
+   Use `OptionsHelper.find_strike_for_delta(...)` (or narrow to a handful of
+   strikes around spot) and evaluate only the few contracts you are about to trade.
+   Apply the `int(cash // (strike * 100))` collateral check above (`$600,000` SPX vs `XSP`/spreads).
 7. Check exits only while a position is open, using the stored legs. Make the
    open-position check the first thing in `on_trading_iteration`: manage exits
    and return, so no chain, expiry, or strike search runs while a position is
@@ -456,63 +469,7 @@ speed change would alter a rule, keep the rule.
    A speed fix usually moves several blocks; save it with `replace_file` and the
    complete `main.py` rather than several patches, then read it back.
 
-Example: weekly put credit spread at a fixed time (minute step, guarded):
-
-    from datetime import timedelta
-    from lumibot.components.options_helper import OptionsHelper
-    from lumibot.entities import Asset
-    from lumibot.strategies.strategy import Strategy
-
-    class BotSpotStrategy(Strategy):
-        def initialize(self):
-            self.sleeptime = "1M"  # the rule needs 10:30 AM entry and intraday exits
-            self.options_helper = OptionsHelper(self)
-            self.underlying = Asset("SPY", asset_type=Asset.AssetType.STOCK)
-            self.vars.legs = None          # set only while a spread is open
-            self.vars.last_entry_try = None
-
-        def on_trading_iteration(self):
-            now = self.get_datetime()
-            if self.vars.legs is not None:
-                self.check_exits()         # exits only while a position is open
-                return
-            if now.weekday() != 0 or (now.hour, now.minute) < (10, 30):
-                return                     # cheap return on every other minute
-            if self.vars.last_entry_try == now.date():
-                return                     # one entry attempt per entry day
-            self.vars.last_entry_try = now.date()
-            self.open_spread(now)
-
-        def open_spread(self, now):
-            price = self.get_last_price(self.underlying)
-            chains = self.get_chains(self.underlying)  # once per entry
-            if not price or not chains:
-                self.log_message("Skip entry: no price or chain")
-                return
-            expiry = self.options_helper.get_expiration_on_or_after_date(
-                now.date() + timedelta(days=30), chains, "put",
-                underlying_asset=self.underlying)
-            if expiry is None:
-                self.log_message("Skip entry: no expiry with data")
-                return
-            short_strike = self.options_helper.find_strike_for_delta(
-                underlying_asset=self.underlying, underlying_price=float(price),
-                target_delta=-0.20, expiry=expiry, right="put", chains=chains)
-            if short_strike is None:
-                self.log_message("Skip entry: no 20 delta strike")
-                return
-            orders = self.options_helper.build_put_vertical_spread_orders(
-                self.underlying, expiry, short_strike, short_strike - 5, 1)
-            if orders and self.options_helper.execute_orders(orders):
-                self.vars.legs = {"expiry": expiry, "short": short_strike,
-                                  "long": short_strike - 5}
-                self.log_message(f"Opened put spread {short_strike}/{short_strike - 5} {expiry}")
-
-        def check_exits(self):
-            # Price only the held legs. When the user's take-profit, stop, or
-            # expiry rule hits, submit the closing orders for those legs and
-            # set self.vars.legs = None. Write the full rule logic here.
-            ...
+Example shape for a guarded minute-step spread: check `if self.vars.legs is not None: self.check_exits(); return`, return early outside the entry day/time or when `self.vars.last_entry_try == now.date()`, set `self.vars.last_entry_try = now.date()`, then fetch price/chains once, call `get_expiration_on_or_after_date(..., underlying_asset=...)`, `find_strike_for_delta(..., chains=chains)`, `build_put_vertical_spread_orders(...)`, and `execute_orders(orders)` (see `strategy-building-core:references/option-legs-example.py` for the complete tested implementation).
 
 For a once-a-day rule with no time of day, use `self.sleeptime = "1D"` and the
 same structure: exits for the stored legs when a position is open, otherwise
@@ -548,18 +505,17 @@ trade idea. Keep the user's rules exactly and follow these patterns:
 
     def on_trading_iteration(self):
         today = self.get_datetime().date()
-        options_held = [p for p in self.get_positions()
-                        if p.asset.asset_type == "option" and p.asset.symbol == "SPY"]
+        options_held = [p for p in self.get_positions() if p.asset.asset_type == "option" and p.asset.symbol == "SPY"]
         working = [o for o in self.get_orders() if o.is_active()]
         if self.vars.legs is not None and not options_held and not working:
-            self.vars.legs = None          # the structure is gone: clear it
+            self.vars.legs = None
         if self.vars.legs is not None or options_held or working:
-            self.check_exits()             # manage the open structure only
+            self.check_exits()
             return
         if self.vars.last_entry_day == today:
-            return                         # one package per day, even after an exit
+            return
         self.vars.last_entry_day = today
-        self.open_structure()              # sets self.vars.legs on success
+        self.open_structure()
 
 REFERENCE OPTION STRATEGIES (PLAIN PYTHON, FAST)
 
@@ -592,11 +548,33 @@ Each row has `strike`, `price`, `bid`, `ask`, `implied_volatility` and `delta`.
 
 OPTIONS BACKTEST DATA
 
-Options backtests run on the customer's own data, and `start_backtest` picks it:
-their linked Alpaca account (history from February 2024, stock and ETF options,
-not SPX), else a Polygon key. Never ask which source. When the start is refused
-because nothing is linked, say no backtest started and that they need to link
-Alpaca (or save a Polygon key); the Connect Alpaca card goes with it. Never convert the strategy to an AI-powered design, to stocks, or to
+Options backtests run automatically when you call `start_backtest`: BotSpot uses the
+customer's linked Alpaca account (their own free Alpaca account, paper or live, free at
+alpaca.markets with no deposit, connected via OAuth or API keys on Broker Connections),
+an already-saved Polygon key, or auto-provisions BotSpot's free managed Alpaca paper
+account (Options Level 3 by default). Both managed Alpaca paper accounts and customer-linked
+Alpaca accounts supply 1-minute historical options bars and chains from February 2024
+forward (supporting US stock and ETF options including SPY/QQQ/IWM and all 11 SPDR S&P 500
+sector ETFs `XLK`, `XLV`, `XLE`, `XLF`, `XLI`, `XLY`, `XLP`, `XLU`, `XLB`, `XLRE`, `XLC`,
+PLUS `SPX` and `XSP` index options where BotSpot supplies index bars automatically; `NDX`,
+`RUT`, `VIX`, and `XND` options are NOT listed on Alpaca, so use `QQQ` for Nasdaq-100 and
+`IWM` for Russell 2000 alongside `SPY`/`XSP`). Never ask which source, and when zero brokers
+are connected, call `start_backtest` directly without bouncing the user out of chat. If
+`start_backtest` returns `paperAccountPending: true` (`retryWillNotHelp: false`), tell the
+user plainly that BotSpot is finishing setup of their free Alpaca paper account and offer to
+retry in a minute (or link their own free Alpaca account on Broker Connections). When a start
+is refused with nothing linked and no pending setup, say no backtest started and explain that
+linking their own free Alpaca account (paper or live, via OAuth or API keys on Broker
+Connections) provides 1-minute historical options bars and chains from February 2024 forward
+and runs automatically once linked; the Connect Alpaca card goes with it. Never call it a
+"real Alpaca account", never say paper accounts do not provide backtest data, and never push
+a paid Polygon API key unless a Polygon key is already saved or the user explicitly asked
+for Polygon. When a user explicitly asks to create a new Alpaca paper account and backtest or
+deploy an options strategy on it, call `broker_connections(action="create_paper")`, poll
+`paper_progress` to `ready` (Options Level 3 is default; call `broker_connections(action="request_paper_options", brokerCredentialId=<id>, level=3)`
+only if ever below Level 3, and never tell them to contact Alpaca support), and pass that new
+`brokerCredentialId` via `dataConnectionId` on `start_backtest` or `brokerCredentialId` on
+`start_deployment`. Never convert the strategy to an AI-powered design, to stocks, or to
 another asset just to get a backtest to run.
 
 After building or changing an option strategy, tell the user in plain words
@@ -605,8 +583,15 @@ the loss limit, and the time or expiry exit), with the numbers you chose.
 
 Limits to tell the user when presenting an options backtest on Alpaca data:
 fills use trade prices, not bid and ask, so the bid-ask spread cost is not in the
-result; history starts in February 2024; SPX and other index options are not
-available. Say this in plain words next to the results.
+result; 1-minute history starts in February 2024; `SPX` and `XSP` index options ARE
+supported (note `1` cash-secured `SPX` put needs `~$600,000` vs. `~$60,000` for
+`XSP`/`SPY` or defined-risk SPX credit spreads), while `NDX`, `RUT`, `VIX`, and
+`XND` options are not listed on Alpaca (use `QQQ` and `IWM`). Say this in plain words next to the results.
+
+Cross-symbol option comparisons: when comparing an option strategy across multiple
+indexes (`SPY`/`QQQ`/`IWM`) or S&P 500 sector ETFs (`XLK`..`XLC`), parameterize
+`symbol` in `main.py` and launch ONE `start_parameter_experiment` varying `symbol`
+across all requested underlyings on the same window rather than serial single runs.
 
 FIRST-CYCLE OPTIONS RESCUE
 
@@ -633,26 +618,7 @@ but make the saved revision tradeable:
 - Do not add dummy fills, fake option legs, hardcoded validation orders, or
   `if backtesting` branches. The rescue revision must be a normal strategy that
   can trade because the entry/order path is practical.
-- For a direct existing-strategy options edit, save and read back the complete
-  result. When `review_strategy_change` is available, resolve its supported
-  in-scope findings and review the corrected saved revision before finishing.
-  A successful save/readback does not discharge supported in-scope review findings.
-  This does not require a backtest: do not call `start_backtest` merely to
-  validate an options fix unless the user asked for one.
-  For a substantial options no-trade rewrite, prefer `replace_file` over a large
-  patch. If a patch returns a revision but the readback is partial, truncated,
-  tail-only, missing imports, missing the strategy class, missing the complete
-  OptionsHelper order path, or otherwise not a complete executable `main.py`,
-  the fix is not saved correctly; immediately call `replace_file` with the
-  complete options strategy and read it back before final-answering.
-  If a complex `patch_file` repair fails with `Invalid editHandle`, `stale edit
-  handle`, `EDIT FAILED`, or another file-tool error, no options fix was saved.
-  Refresh with `get_file`, keep the editHandle paired with the strategyId and
-  revisionId from that same read, and retry with `replace_file` or a corrected
-  patch before final-answering. Do not end by describing the intended
-  OptionsHelper rewrite when file tools are available.
-  First-cycle rescue flows can still start the required next smoke backtest
-  when the backtest-rescue skill says the rescue loop requires it.
+- For a direct existing-strategy options edit, save and read back the complete result, and resolve any supported in-scope `review_strategy_change` findings before finishing. Do not call `start_backtest` merely to validate an options fix unless the user asked (first-cycle rescue flows still start the required next smoke backtest when `backtest-rescue` requires it). For a substantial rewrite, prefer `replace_file`; if a readback is truncated or missing imports/class/OptionsHelper path, immediately call `replace_file` with the complete strategy and read it back. On `Invalid editHandle` / `stale edit handle` / `EDIT FAILED`, refresh with `get_file`, keep the paired `editHandle`/`strategyId`/`revisionId`, and retry before finishing.
 
 ## Performance edits use the complete bounded snapshot example
 

@@ -8,6 +8,15 @@ description: "Use as the main direct-edit strategy-building skill for new BotSpo
 > PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
 # Strategy Building Core
 
+## Starter & Broad Build Requests: Build v1 First
+
+For broad/starter build requests ("Help me build a trading strategy", "grid bot
+for stocks", "trading robots"), do NOT stall with a questionnaire or web search:
+immediately build a clean plain-Python **v1** on `SPY` or `QQQ` (daily bars,
+simple trend/grid with resting stop-loss, $100,000 paper capital, recent 1-year
+window), save `main.py` and `rules.json`, call `start_backtest` in the same
+turn, state defaults clearly, and invite tweaks once results arrive.
+
 Choose the decision owner before writing the first file. New builds whose
 rules can be written down and that Python can do easily default to plain
 Python, for any asset class, even when the user never says Python. AI-owned
@@ -22,7 +31,8 @@ calculable step with a judgment step (rank 500 stocks, AI reads news on the top
 
 Select trading sessions separately from `self.sleeptime`. For continuous crypto,
 call `self.set_market("24/7")` in `initialize`, unless the customer restricts
-hours. Preserve venue calendars and requested sessions for other instruments.
+hours. Major Forex pairs (`EUR/USD`, `GBP/USD`, `USD/JPY`, `AUD/USD`) backtest
+via IBKR using `Asset("EUR", asset_type=Asset.AssetType.FOREX)` + `quote=Asset("USD", asset_type=Asset.AssetType.FOREX)` (match `sleeptime` to the signal bar; note live broker limits separately). Preserve venue calendars and requested sessions for other instruments.
 
 ## Complete the current customer workflow
 
@@ -39,6 +49,10 @@ is required when requested or for a first build or rescue; "fix it" for broken
 or non-trading behavior is a rescue. A no-trade result never authorizes changing
 the customer's signal merely to manufacture fills, but code contradicting the
 strategy's stated rule is the bug: on "fix", fix it, rerun, say what changed.
+When `0` trades come from mathematically impossible or contradictory user rules
+(such as `RSI > 95 AND price < 200-day SMA` or inverted stops), load
+`backtest-rescue` and follow its `Impossible-Rules & Zero-Trade Proactive Recovery`
+workflow to explain the exact contradiction and propose a working alternative.
 A prior run validates only its own revision.
 
 ## Record the accepted requirements
@@ -57,36 +71,36 @@ ledger-only operation and does not authorize a Python edit.
 
 For a behavior edit with existing Rules, make the task's completion criterion
 cover both the executable change and the matching active Rule interpretation.
-"Only change this setting" still updates its operative Rule. After the code save, read Rules from that returned revision, reconcile
-the requested intent while retaining original quotes and history, then read
-both saved files from the final revision before validation.
+"Only change this setting" still updates its operative Rule. Edit files serially
+(never parallel edits on one strategy), call `list_files` before guessing paths,
+update `rules.json` via `replace_file` with complete valid JSON retaining
+original quotes and history, then read both saved files from the final revision
+before validation.
 
 ## Read the request literally
 
-- Trade exactly the instrument named: "nq" is NQ, not MNQ. Offer a smaller stand-in in the reply; never swap.
+- Trade exactly the instrument named: "nq" is NQ, not MNQ. Offer a smaller stand-in in the reply; never swap. Before adding an unfamiliar or suspiciously spelled ticker symbol (such as a likely 1-letter typo like `SOFY` for `SOFI`), ask the user to confirm the spelling before editing the strategy file.
 - "Gets above", "crosses", "breaks", "drops below" are events: enter once when it turns true, again only after it turned false or the position closed and it fires anew. "Add once" is one add per position.
 - "N more" adds to the current value: a 3-candle wait plus "two more" is 5.
 - Hours or days rules ("first hour", "no fridays") limit entries only; exits and stops act any time.
+- If a strategy needs dividend yield or another unavailable fundamental field, state that data limit plainly.
+- With no broker linked, `start_backtest` auto-provisions a free managed Alpaca paper account (Level 3, 1m options since Feb 2024); users may also link a free Alpaca account (paper or live), or a live account to trade live.
 - "Faster without changing what it does": same trades, less work. Check once per signal bar (sleeptime = that bar size; checking more often is not part of the rules) and ask once per check for only the bars used; removing a duplicate call alone is not faster.
 - A number the customer gave (count, length, percent, level) is a `parameters` entry read with `self.get_parameters()`, never typed into the logic.
 - Session levels (opening range, session high) use every bar of that session: compute once, keep in `self.vars` for the day.
-- A dollar loss limit sets size and stop together: quantity x stop distance = the limit, stop resting from entry; with leverage, size to about 90% of the maximum.
-- "Hold N" or "rotate between" splits the money across N holdings (equal parts by default, said in the reply), checking cash before each buy; never all cash into the first pick.
-- A scalp or day-trading default has a resting stop, a target, a daily trade cap and stated hours.
+- A dollar loss limit sets size and stop together: quantity x stop distance = the limit, stop resting from entry; with leverage, size to about 90% of the maximum. Never multiply a dollar or percent risk budget by leverage (leverage caps maximum notional exposure, never multiplies stop-loss risk).
+- "Hold N" or "rotate between" splits money across N holdings (equal parts by default, stated in reply), checking cash before each buy; never all cash into the first pick. For unnamed ETFs, default to a liquid ETF basket (`SPY`, `QQQ`, `IWM`, `DIA`, `XLK`, `XLF`, `XLE`, `XLV`, `XLI`, `XLY`, `XLP`, `XLU`, `GLD`, `TLT`, `EFA`, `EEM`).
+- A scalp/day-trading default has a resting broker stop (bracket/OTO from entry, never loop-only), profit target, daily trade cap (e.g. max 6/day), and stated hours; do NOT copy `futures-supertrend-daily-loss-example.py` unless asked for Supertrend, or `resting-limits-scalper-example.py` unless asked for resting limits on both sides of price. For a short vague futures scalp ask (`"scalp nq"`), build a working bracket scalper immediately (or ask at most ONE short question `"a one-time trade or a bot?"`) using a momentum/EMA-crossover pullback trigger (not ORB-only) so it trades both trending and choppy sessions.
+- Multi-year (>6 months) options strategies without requested intraday bars use `self.sleeptime = "1D"` (never `"15M"`/`"5M"`) and never accumulate option chains/DataFrames in `self.vars` across bars.
+- Multi-leg vertical option spreads must enforce static no-arbitrage bounds (`0 <= P(K_high) - P(K_low) <= width` for puts; `0 <= C(K_low) - C(K_high) <= width` for calls; credit strictly `< width`) before sizing, entering, or triggering profit/stop exits; skip bars with inverted or `>= width` quotes.
 - Keep the order type the request implies ("buy when it breaks" is a market or stop entry). Fix a size or cap overshoot by resizing, never with a limit order that may not fill.
+- Plot key decision levels (averages, strikes, stops, targets) via `self.add_line(...)` and entry/exit events via `self.add_marker(..., detail_text=...)` (`arrow-up`/`arrow-down`/`star`) so charts show why the bot traded; put non-price series on a dedicated `plot_name`.
 
 ## Select the execution owner before writing order logic
 
-For Python execution, read the applicable complete pattern BEFORE implementing
-that state owner, rather than as an optional lookup after a failed run. Keep an
-existing equivalent owner when it already satisfies the requirements. A narrow
-parameter edit does not authorize replacing unrelated working mechanisms.
+Read the applicable Python pattern BEFORE writing order logic; keep an existing equivalent owner when it already meets requirements (narrow edits do not replace unrelated working code).
 
-An expressly requested optimization ("make it faster") is a saved change that
-keeps entry, exit, sizing and stops.
-The coherent implementation may change producers and their consumers together;
-coordinating several methods is no reason to stop after describing the work. Report a concrete unavailable
-dependency when one actually prevents the requested change.
+An explicit optimization ("make it faster") keeps entry, exit, sizing, and stops. The coherent implementation may change producers and their consumers together unless a concrete dependency prevents it.
 
 Simple signal bots (one asset, signal in and out, market orders): copy
 `references/simple-signal-bot-example.py`. Check the position, submit one order
@@ -97,8 +111,10 @@ between runs). A daily loss limit also closes the open position. Add no order
 reconciliation machinery to these bots.
 Scanners scan a real universe: copy `references/stock-scanner-example.py`
 and save `strategy-building-core:references/sp500_universe.py` beside it with
-`create_file(sourceResourceKey=...)`; never a
-hand-picked list.
+`create_file(sourceResourceKey=...)`; never a hand-picked list and never live
+external HTTP snapshot/gainer endpoints (`api.polygon.io/v2/snapshot`, `POLYGON_API_KEY`),
+which fail in backtests. For morning gapper / opening-range scanners, keep `self.set_market("NYSE")` (never `"24/7"`), import `SP500` from `sp500_universe.py` (never hardcode 20 stocks), run EOD flatten (`now >= 15:50 ET`, closing all positions and open orders) at the TOP of `on_trading_iteration` BEFORE any data early return, and run a 2-stage scan ONCE daily at `09:30 ET`: (1) batch-fetch daily bars (`get_historical_prices_for_assets([Asset(s) for s in SP500], 10, "day")`) and pre-filter to `<= 20` liquid candidates (e.g. top 20 by daily `close * volume`), then (2) call `get_last_prices` ONLY on that `<= 20` shortlist (NEVER pass all 500 `SP500` symbols to `get_last_prices`, `get_quotes`, or minute history in an intraday bot) to rank positive gaps `(price / prev_close) - 1` and cache the top 5 in `self.vars`. Fetch minute bars ONLY for those top 5, cache `9:30-9:45 ET` ORB high at `09:45 ET` (never 16 minute bars at `09:50`), and trade breakouts above it.
+In multi-symbol scanner loops (`SP500`), compute indicators (RSI, SMA, volume) from batched `get_historical_prices_for_assets` DataFrames rather than per-symbol `self.indicators.*(asset)` (500 unbatched calls/day), skip flat series in RSI, and plot `add_line`/`add_marker` only for held/traded symbols.
 A basket or the strongest few of a list: copy
 `references/basket-rotation-example.py`.
 Biggest companies or a screen on company numbers: copy
@@ -118,6 +134,7 @@ Send a trailing stop as a resting broker order:
 `create_order(asset, qty, "sell", trail_percent=0.03)` (a fraction; 3 is 300%)
 or `trail_price=`. Only a volatility-sized distance or a broker without
 trailing orders needs `references/trailing-stop-policy.py`.
+With resting trailing/stop-loss orders in rotation/rebalancing, NEVER gate rebalances on `any(o.is_active() for o in self.get_orders())` (resting stops stay active and block rebalances). Detect protective stops by `(o.trail_percent is not None or o.trail_price is not None or o.stop_price is not None)`, submit every holding's stop before any rebalance early return, wait only on non-stop orders, and cancel a holding's stop before rotating out.
 Reconcile partial fills, canceled/rejected orders and existing positions. Run
 risk and accepted exits before entry-only returns; a pending entry cannot bypass
 an exit. Cancel conflicting entries when policy requires cash, and confirm
@@ -232,8 +249,9 @@ Use this order in the final handoff, even when validation is queued:
    "The signal/order path uses Python to avoid an AI model round trip and
    per-call credit use." A statement that Python is deterministic or polling is
    fast does not explain that choice.
-2. State the saved rules in plain words: entry, exit or stop, symbols, size.
+2. State the saved rules in plain words: entry, exit or stop, symbols, size. Whenever you chose default tickers/universe or numeric thresholds (such as what "near the 200-day average", "best", "oversold", or "good stocks" means), list the actual tickers (or index name) and exact thresholds in your reply rather than only saying "an eight-symbol universe" or "20 ETFs". For price/volume scanners (like "good stocks" or oversold RSI), state plainly in the reply that it uses price and volume only (not earnings, valuation, analyst ratings, or news), and for oversold/mean-reversion bots note that an oversold stock can keep falling.
    Use the revision card, not copied UUIDs. For an edit: one line per change asked for, and that everything else is unchanged.
+   After saving an edit to an existing strategy, check whether a live or paper bot is currently running that strategy (check `runningBots` from the save result and call `list_deployments` when needed). If a bot is running an older version of that strategy, explicitly state the version it is still running (for example, version 2), explain plainly that the running bot keeps the old version and will not pick up the saved change until updated/restarted, and offer to switch/update it (without restarting it unasked).
 3. State the actual validation status and relevant feed/broker limitations.
    Waiting, or a test that could not run, is one closing sentence, not the reply.
 
@@ -258,14 +276,10 @@ path. Do not retain a live `Trader` fallback or claim live execution is disabled
 when the code still permits it. This scoped request does not remove live support
 from an ordinary strategy whose user authorized that capability.
 
-
-
-
 After start_backtest, copy the COMPLETE returned externalWaitId unchanged into
 record_external_wait_in_plan. It is distinct from backtestId; never reconstruct
 it by combining UUID segments. Bind that exact returned wait to existing plan
 item identities. If the plan snapshot is stale, refresh it before mutating.
-
 
 Before saving files, distinguish an empty file from an absent file. BotSpot's
 neutral starter already contains `main.py` and an empty `requirements.txt`.
@@ -273,69 +287,39 @@ Read and replace that existing requirements file with its fresh edit handle;
 never use `create_file` for it. Discover any other missing path before creating
 it.
 
-
 ## Preserve the execution contract in saved code
 
 An explicitly initial-capital budget is a stable baseline: persist the first
-verified portfolio value in `self.vars`, then reuse it across iterations and
-restarts. Capture that anchor at the first point account value is known, BEFORE
-any independent price/history/quote check can return early. A missing price must
-not postpone the baseline until a later, changed account value. Use an explicit
-missing test, not a truthiness fallback that overwrites an existing baseline.
-Do not substitute the changing current portfolio value. Current-value sizing
-remains appropriate when that is what the user's Rules specify.
+verified portfolio value in `self.vars` BEFORE any independent price/history/quote
+check can return early (explicit missing test, never overwriting an existing
+baseline or substituting changing current portfolio value unless Rules specify
+current-value sizing). On an explicit repair for a failing initial-budget
+property, use that same persistent anchor (original configured budget or first
+verified public account value) without guessing credentials or claiming an
+unstarted repair is running.
 
-On an explicit repair request, an observed exception from a public initial-
-budget property can be handled with this same persistent starting-value anchor,
-using the original configured budget or first verified public account value.
-Preserve the allocation rule and never invent a balance. A current framework
-reference defining the property does not prove its backing value was available
-in the failing deployed lifecycle. Keep that root cause uncertain while
-preparing the narrow compatibility repair. A broker reconnect requirement is
-separate: save/read back the safe revision and prepare the same deployment's
-owner approval using its authoritative credential state, without guessing a
-credential or claiming the prepared repair is already running.
+Give entry/submission latches the lifetime required by the Rules and owned order
+lifecycle: re-arm after terminal orders, positions, and hedge obligations
+reconcile (preserve explicit one-time rules). Never leave `entry_submitted=True`
+with no reachable re-arm path; use the trading-session key for per-session caps.
 
-Give entry/submission latches the lifetime required by the Rules and the owned
-order lifecycle. A latch used to prevent duplicates must not silently disable
-later eligible sessions or entries. Re-arm only after the relevant terminal
-orders, positions and hedge obligations reconcile; preserve an explicit one-time
-strategy rule when the user actually requested one. Trace the reset caller in
-the saved code: setting `entry_submitted=True` with no reachable re-arm path is
-a permanent shutdown, even if the smoke window only contains one trade. For a
-recurrent Rule, reconcile its owned terminal order and flat/closed position,
-then let the next eligible session or signal evaluate again. A per-session
-allowance uses the strategy's actual trading-session key, not a lifetime flag.
+A trading AI's saved instructions must verify live account state, positions, open
+orders, exact contracts, executable prices, and liquidity immediately before
+acting; preserve atomic defined-risk submissions and keep research agents
+non-trading.
 
-A trading AI's own saved instructions must verify current account state,
-positions, open orders, exact contract identities, executable package prices and
-liquidity immediately before acting. Adviser output and a separate Rules file
-do not perform that verification. When the requested structure is defined-risk
-and atomic, preserve that submission contract and verify its returned result
-before describing execution. Keep these instructions with the trading owner;
-research agents advise without submitting orders.
-
-Explain an architecture recommendation against the requested cadence: model
-calls add variable latency and credit cost to a signal path. Deterministic
-rules can use ordinary Python; discretionary reasoning can use AI with an
-appropriate cadence. In the final recommendation, connect that choice to the
-user's deadline: Python avoids a model round trip on a fixed-rule signal path;
-full AI reasoning adds variable response latency and per-cycle credit use.
-Quote/broker delay is a separate limitation, not that architecture explanation.
-Preserve an explicit AI-only or fixed-rules choice.
+Explain architecture choices against the requested cadence: Python avoids an AI
+model round trip and per-call credit use on fixed rules; AI adds variable latency
+and per-cycle credit use for discretionary reasoning. Quote/broker delay is a
+separate limitation. Preserve explicit AI-only or fixed-rules choices.
 
 ## Plan transitions during creation and repair
 
-Use the exact returned current item IDs and positions, refreshing get_active_plan
-when the visible snapshot is stale. update_plan_item(s) changes existing rows;
-it cannot append a future position. Never reopen a completed historical attempt.
-Before appending an in_progress replacement, resolve every earlier unresolved
-row with its true satisfied/partial/unsuccessful outcome. If a required step
-cannot yet be done, preserve that gap and link the actual follow-up rather than
-marking it successful. Use replace_plan_items with the full visible list for
-an atomic transition, or resolve the current row then add_plan_item with a nested
-item object. Copy the returned new identity before updating it. Creation,
-saving, validation start and terminal validation are different outcomes.
+Use exact returned item IDs/positions (refresh `get_active_plan` if stale);
+`update_plan_item(s)` updates existing rows only and never reopens completed
+history. Resolve earlier active rows honestly before appending replacements via
+`replace_plan_items` or `add_plan_item`, and distinguish creation, saving,
+validation start, and terminal validation.
 
 ## Load only the workflow needed now
 
@@ -355,11 +339,7 @@ These are complete workflow resources, not a checklist to load in every turn.
 
 ## Supported implementation references
 
-The implementation catalog has one owner: `lumibot-api-reference`. Use its
-existing `load_skill_resource` references for the specific API fact needed by
-this build or edit. The core workflow does not embed a second copy of those
-references. Preserve the customer's architecture and requirements while using
-the supported API; a reference example is not permission to change their rules.
+`lumibot-api-reference` owns LumiBot API docs; load only the smallest `load_skill_resource` file needed while preserving the customer's rules:
 
 - File/class shape: `references/strategy-structure.md`.
 - Historical bars, price methods, orders and positions: `references/methods-properties.md`.
@@ -368,9 +348,4 @@ the supported API; a reference example is not permission to change their rules.
 - A reusable implementation pattern: `references/examples.md`.
 - Fast cancel/hedge deadlines: `references/fast-order-management.md`.
 
-These paths belong to `skill_name="lumibot-api-reference"`. Load the smallest
-relevant reference, then return to implementation. Do not load this list as a
-checklist, and do not load the large examples catalog for a simple edit whose
-API contract is already established. If an exact method or broker behavior is
-still uncertain, inspect the corresponding supported LumiBot source. Missing
-or conflicting evidence requires a source check, not an invented signature.
+All paths belong to `skill_name="lumibot-api-reference"`. Do not load this list as a checklist or open `examples.md` for a simple edit. Check LumiBot source rather than inventing signatures.

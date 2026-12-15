@@ -29,7 +29,7 @@ class StockScanner(Strategy):
         "volume_ratio": 1.2,  # recent volume at least this many times usual; None = no volume rule
         "recent_volume_days": 5,
         "base_volume_days": 50,
-        "cash_buffer": 0.02,
+        "cash_buffer": 0.10,
     }
 
     def initialize(self) -> None:
@@ -52,6 +52,8 @@ class StockScanner(Strategy):
         return frames
 
     def on_trading_iteration(self) -> None:
+        if any(order.is_active() for order in self.get_orders()):
+            return
         p = self.get_parameters()
         trend, recent, base = p["trend_days"], p["recent_volume_days"], p["base_volume_days"]
         exit_days = p["exit_days"] or trend
@@ -76,11 +78,15 @@ class StockScanner(Strategy):
 
         held = {pos.asset.symbol: pos for pos in self.get_positions()
                 if pos.asset.asset_type == Asset.AssetType.STOCK and float(pos.quantity) > 0}
+        sold = False
         for symbol, position in held.items():
             info = stats.get(symbol)
             if info is not None and info["above"] < 0:
                 self.submit_order(self.create_order(position.asset, position.quantity, "sell"))
                 self.log_message(f"Sell {symbol}: closed back below its average.")
+                sold = True
+        if sold:
+            return  # wait for sells to fill before spending their proceeds
         keep = [s for s in held if s not in stats or stats[s]["above"] >= 0]
 
         qualifiers = sorted(
@@ -93,10 +99,12 @@ class StockScanner(Strategy):
         slot_value = float(self.get_portfolio_value()) * (1 - p["cash_buffer"]) / p["max_positions"]
         cash = float(self.get_cash()) * (1 - p["cash_buffer"])
         for symbol in qualifiers[:open_slots]:
-            quantity = math.floor(min(slot_value, cash) / stats[symbol]["close"])
+            live_price = self.get_last_price(Asset(symbol))
+            unit_price = max(stats[symbol]["close"], float(live_price)) if live_price and float(live_price) > 0 else stats[symbol]["close"]
+            quantity = math.floor(min(slot_value, cash) / unit_price)
             if quantity <= 0:
                 break
-            cash -= quantity * stats[symbol]["close"]
+            cash -= quantity * unit_price
             self.submit_order(self.create_order(Asset(symbol), quantity, "buy"))
             self.log_message(f"Buy {symbol}: {stats[symbol]['above']:.1%} above its averages.")
 

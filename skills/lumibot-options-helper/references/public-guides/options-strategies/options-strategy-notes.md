@@ -6,10 +6,13 @@ finishes with zero or very few trades, or when contracts cannot be found.
 ## First: is it data, code or rules?
 
 1. **Data.** Was the backtest run on an options data source? On BotSpot,
-   options backtests need `dataProvider` "alpaca" (the user's connected Alpaca
-   account, history from February 2024) or "polygon" (the user's own
-   `POLYGON_API_KEY`). A window that starts before the source's history, or an
-   underlying the source does not cover, produces empty chains.
+   options backtests run automatically on `dataProvider` "alpaca" via either
+   BotSpot's free managed Alpaca paper account (Options Level 3 by default,
+   auto-provisioned when zero brokers are linked) or the user's own free
+   Alpaca account (paper or live, 1-minute historical options bars and chains
+   from February 2024 forward), or "polygon" if the user already has a
+   `POLYGON_API_KEY`. A window that starts before the source's history,
+   or an underlying the source does not cover, produces empty chains.
 2. **Code.** Invented helper names, missing `underlying_asset` on
    `get_expiration_on_or_after_date`, strikes not in the chain, a warmup gate
    that returns before any option is selected, assuming every chain field is

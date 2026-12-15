@@ -23,9 +23,7 @@ The guide establishes the framework contract; the example implements it. This
 explicit guide-and-code pair is required even though the general rule below
 prefers one smallest reference. An example alone does not replace that guide.
 
-For a coherent refactor in a large file, group complete affected method-body
-replacements in `patch_file`, using unique `def` context or verified line ranges
-with `expectedOldText`. The scanner reference explains range ordering. A complete
+For a coherent refactor in a large file, read once, plan the complete fix up front, and group all related method-body replacements into 1 to 2 clean `patch_file` (batched `operations`) or `replace_file` calls rather than thrashing across dozens of tiny revisions, using unique `def` context or verified line ranges with `expectedOldText`. For live Schwab/options-plus-hedge edits, always check position-aware sides (`buy_to_close` when short vs `buy_to_open` when flat/long, `sell_to_close` vs `sell_to_open`, stock `sell` before `sell_short`), single-hedge idempotency keyed by parent entry `order.identifier`, and plain-data `self.vars` hygiene (keep live `Order` handles in process-local `self._orders`, never in `self.vars`). The scanner reference explains range ordering. A complete
 `replace_file` is also valid. Include the reader AND every caller/signature
 change. A helper-only revision does not optimize a scan. An ambiguous patch
 saved nothing: change the edit mechanism, finish the save and read it back;

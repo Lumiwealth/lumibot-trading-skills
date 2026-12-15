@@ -165,10 +165,12 @@ class IronCondorExample(Strategy):
             wing_size=p["wing_width"],
         ))
         orders = put_legs + call_legs
-        if any(o is None for o in orders):
+        if not orders or any(order is None for order in orders):
             return
 
         for order in orders:
+            if order is None or getattr(order, "asset", None) is None:
+                return
             ev = self.options_helper.evaluate_option_market(order.asset)
             if not OptionsHelper.has_actionable_price(ev):
                 self.log_message(f"Skip: {order.asset} {ev.data_quality_flags}", color="yellow")
@@ -189,6 +191,20 @@ class IronCondorExample(Strategy):
                 "strikes": [long_put, short_put, short_call, long_call],
             }
 ```
+
+**Important (`(None, None)` return trap):** `build_put_orders(...)` and
+`build_call_orders(...)` return `(None, None)` when either leg has a missing
+price. In Python `bool((None, None))` is `True` and
+`len(list((None, None))) == 2`, so `orders = list(put_orders or [])` followed
+by `order.asset` crashes with
+`AttributeError: 'NoneType' object has no attribute 'asset'`. Always guard with
+`if not orders or any(order is None for order in orders):` (or unpack
+`short_order, long_order = ...; if short_order is None or long_order is None:`)
+before reading `.asset` or calling `execute_orders`, start any leg validator
+helper with `if order is None or getattr(order, "asset", None) is None: return False`,
+and prefer `build_put_vertical_spread_orders` / `build_call_vertical_spread_orders`
+or explicit `create_order` + `evaluate_option_market` when exact strikes are
+already chosen.
 
 `calculate_multileg_limit_price` returns a signed sum: buys add, sells
 subtract, so a credit package is negative. A sensible sanity check for this

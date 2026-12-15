@@ -82,6 +82,18 @@ def test_marketplace_lists_every_skill():
     assert listed == on_disk, f"marketplace lists {listed}, disk has {on_disk}"
 
 
+def test_plugin_bundles_botspot_remote_mcp():
+    plugin = json.loads(PLUGIN.read_text(encoding="utf-8"))
+    mcp_ref = plugin.get("mcpServers")
+    assert mcp_ref == "./.mcp.json", f"expected mcpServers='./.mcp.json', got {mcp_ref!r}"
+    mcp_path = ROOT / ".mcp.json"
+    assert mcp_path.is_file(), "missing root .mcp.json"
+    mcp_cfg = json.loads(mcp_path.read_text(encoding="utf-8"))
+    botspot = mcp_cfg.get("mcpServers", {}).get("botspot", {})
+    assert botspot.get("type") == "http", f"unexpected type: {botspot}"
+    assert botspot.get("url") == "https://mcp.botspot.trade/mcp", f"unexpected url: {botspot}"
+
+
 if __name__ == "__main__":
     tests = [value for key, value in sorted(globals().items()) if key.startswith("test_")]
     failed = 0

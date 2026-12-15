@@ -36,7 +36,7 @@ sold than bought) or with two expiries keeps the legs' own counts.
 
 Orders: smart_limits stays False unless the person asks for limit or smart limit orders (a package worked from the mid price can go unfilled all day, most often same-day ones).
 
-Limits: it holds one package at a time; it trades only strikes and expiries the data lists, and skips a day when one is missing; a package is closed on its expiry day at `close_time` (15:30; the last half hour of a short trading day; the next session when Friday is a holiday) whatever the exit rule, never left to be assigned, and none is opened on its expiry day after that time; `take_profit` and `stop_loss` are checked every 15 minutes against the legs' last prices, so an exit can be a little past the level; and if an option is assigned or exercised anyway the shares are closed at the next check; options need the customer's own Alpaca or Polygon data.
+Limits: it holds one package at a time; it trades only strikes and expiries the data lists, and skips a day when one is missing; when the first expiry `expiry_days` out has no price yet (a newly listed daily expiry), it uses the next one within a week that has; a package is closed on its expiry day at `close_time` (15:30; the last half hour of a short trading day; the next session when Friday is a holiday) whatever the exit rule, never left to be assigned, and none is opened on its expiry day after that time; `take_profit` and `stop_loss` are checked every 15 minutes against the legs' quote mid or last price, so an exit can be a little past the level; and if an option is assigned or exercised anyway the shares are closed at the next check; options need the customer's own Alpaca or Polygon data.
 
 Limits when check_every is "1D": it runs once a day at the open, so it enters and gets out on that one check, not at 15:30; a smart limit order is worked for a few minutes during that run and does not stay working at the broker until the next run, so an order that does not fill is cancelled and that trade is missed.
 
@@ -52,6 +52,7 @@ same-day put credit spread, sell half a percent below the price and buy 1 percen
 When the customer says "in the money" or "out of the money" with no distance, use strike_unit "percent" and 5 (a call 5 percent in the money is -5).
 """
 from datetime import date, datetime, timedelta
+from itertools import pairwise
 
 from lumibot.components.options_helper import OptionsHelper  # type: ignore[import-not-found]
 from lumibot.credentials import IS_BACKTESTING  # type: ignore[import-not-found]
@@ -73,7 +74,7 @@ class OptionLegs(Strategy):
         "strike_unit": "dollars",  # "dollars" or "percent" of the strike nearest the price
         "expiry_days": None,  # None = "near" legs use this Friday's expiry (weekly bots, calendars); N = first expiry N+ days out; 0 = same-day only (0DTE)
         "take_profit": None,  # None, or close when the gain reaches this share of the credit received or debit paid (0.5 = half)
-        "stop_loss": None,  # None, or close when the loss reaches this share of it (1.0 on a credit = the cost to close doubled)
+        "stop_loss": None,  # None, or close when NET LOSS reaches this multiple of credit/debit (credit trades: "stop at 2x credit" = close when cost hits 2x credit = 1x net loss -> stop_loss=1.0; "3x credit" -> 2.0)
         "close_time": (15, 30),  # (hour, minute) New York time for the "friday" and "expiry" closes
         "far_min_days": 25,  # the "far" expiry is the first one at least this many days out
         "vix_rule": None,  # None, ("under", level) or ("over", level); a third item names another index, e.g. ("under", 15, "VIX1D")
@@ -93,13 +94,66 @@ class OptionLegs(Strategy):
         self.vars.closed_on = None
         self.vars.cost = None
         self.vars.opened_on = None
+        self.vars.closing = False
+        self.vars.close_order_ids = []
+
+    def _leg_price(self, asset: Asset) -> float | None:
+        """Current mark for one option leg: quote mid when bid/ask exist, else last trade."""
+        get_quote = getattr(self, "get_quote", None)
+        if callable(get_quote):
+            quote = get_quote(asset)
+            if quote is not None:
+                bid, ask = getattr(quote, "bid", None), getattr(quote, "ask", None)
+                if bid is not None and ask is not None and bid >= 0 and ask > 0 and ask >= bid:
+                    return (float(bid) + float(ask)) / 2.0
+                mid = getattr(quote, "mid_price", None)
+                if mid is not None and mid > 0:
+                    return float(mid)
+                price = getattr(quote, "price", None)
+                if price is not None and price > 0:
+                    return float(price)
+        last = self.get_last_price(asset)
+        return float(last) if last is not None else None
+
+    @staticmethod
+    def _spread_prices_valid(legs: list, prices: list[float]) -> bool:
+        """Reject impossible vertical-spread quotes where strikes invert or exceed strike width."""
+        groups: dict[tuple[str, str, str], list[tuple[float, float]]] = {}
+        for (asset, _contracts), price in zip(legs, prices, strict=True):
+            if price is None or price < 0:
+                return False
+            strike = getattr(asset, "strike", None)
+            right = getattr(asset, "right", None)
+            if strike is None or right is None:
+                continue
+            key = (str(asset.symbol), str(asset.expiration), str(right).lower())
+            groups.setdefault(key, []).append((float(strike), float(price)))
+        for (_sym, _exp, right_str), pairs in groups.items():
+            if len(pairs) < 2:
+                continue
+            ordered = sorted(pairs, key=lambda item: item[0])
+            is_call = right_str.startswith("c")
+            for (k1, p1), (k2, p2) in pairwise(ordered):
+                dk = k2 - k1
+                if dk <= 0:
+                    continue
+                diff = (p1 - p2) if is_call else (p2 - p1)
+                if diff < -1e-6 or diff > dk + 1e-4:
+                    return False
+        return True
 
     def _value(self, legs: list) -> float | None:
-        """What the package costs to own now, per unit (negative = a credit); None when a leg has no price."""
-        prices = [self.get_last_price(asset) for asset, _ in legs]
-        if any(price is None for price in prices):
+        """What the package costs to own now, per unit (negative = a credit); None when a leg has no price or quotes violate no-arbitrage bounds."""
+        prices: list[float] = []
+        for asset, _ in legs:
+            price = self._leg_price(asset)
+            if price is None:
+                return None
+            prices.append(price)
+        if not self._spread_prices_valid(legs, prices):
+            self.log_message("Skipped: option spread quote violates strike-width no-arbitrage bounds")
             return None
-        return float(sum(float(price) * contracts for price, (_, contracts) in zip(prices, legs, strict=True)))
+        return float(sum(price * contracts for price, (_, contracts) in zip(prices, legs, strict=True)))
 
     def _target_or_stop(self) -> str | None:
         p, cost = self.get_parameters(), self.vars.cost
@@ -136,11 +190,27 @@ class OptionLegs(Strategy):
 
     def _above_average(self) -> bool | None:
         p = self.get_parameters()
-        bars = self.get_historical_prices(Asset(p["symbol"]), p["trend_days"], "day")
+        stock = Asset(p["symbol"])
+        bars = self.get_historical_prices(stock, p["trend_days"], "day")
         if bars is None or bars.df is None or len(bars.df) < p["trend_days"]:
             return None
-        price = self.get_last_price(Asset(p["symbol"]))
-        return bool(price and price > float(bars.df["close"].tail(p["trend_days"]).mean()))
+        avg = float(bars.df["close"].tail(p["trend_days"]).mean())
+        self.add_line(f"SMA {p['trend_days']}", avg, color="blue", detail_text=f"{p['trend_days']}d trend average", asset=stock)
+        price = self.get_last_price(stock)
+        return bool(price and price > avg)
+
+    def _plot_package(self, stock: Asset, legs: list, cost: float | None) -> None:
+        short_strikes = [float(a.strike) for a, c in legs if c < 0]
+        long_strikes = [float(a.strike) for a, c in legs if c > 0]
+        if short_strikes:
+            self.add_line("Short Strike", short_strikes[0], color="red", style="dashed",
+                          detail_text=f"Short {short_strikes[0]:g}", asset=stock)
+        if long_strikes:
+            self.add_line("Long Strike", long_strikes[0], color="blue", style="dashed",
+                          detail_text=f"Long {long_strikes[0]:g}", asset=stock)
+        if cost is not None:
+            self.add_line("Spread Value", float(-cost if cost < 0 else cost), color="purple",
+                          plot_name="Spread Value", detail_text="Opening credit" if cost < 0 else "Opening debit", asset=stock)
 
     def on_trading_iteration(self) -> None:
         p, now = self.get_parameters(), self.get_datetime()
@@ -159,8 +229,21 @@ class OptionLegs(Strategy):
         self._forget_unfilled()
         if self.vars.legs:
             if now.date() > self.vars.expiry:  # already expired: nothing is left to close
-                self.vars.legs, self.vars.closed_on = None, now.date()
+                self._clear_package()
+                self.vars.closed_on = now.date()
                 return
+            if self.vars.closing:
+                if any(o.is_active() for o in self.get_orders()):
+                    return  # close order is still working at the broker
+                remaining = [(asset, contracts) for asset, contracts in self.vars.legs if self.get_position(asset)]
+                if not remaining:
+                    self._clear_package()
+                    return
+                if self.vars.close_order_ids or (self.vars.closed_on and now.date() > self.vars.closed_on):
+                    self.vars.close_order_ids = self._send(remaining, closing=True)
+                    self.vars.closed_on = now.date()
+                return
+            self._plot_package(stock, self.vars.legs, self.vars.cost)
             reason = self._target_or_stop()
             # Whatever the exit rule, close on the expiry day so nothing is assigned into shares.
             expiry_exit = now.date() == self.vars.expiry and (daily or late)
@@ -168,8 +251,13 @@ class OptionLegs(Strategy):
             friday_exit = p["exit_rule"] == "friday" and ((now.weekday() == 4 and (daily or late)) or new_week)
             trend_exit = p["exit_rule"] == "trend_lost" and (daily or now.hour >= 10) and self._above_average() is False
             if reason or expiry_exit or friday_exit or trend_exit:
-                self._send(self.vars.legs, closing=True)
-                self.vars.legs, self.vars.closed_on = None, now.date()  # no second package the same day
+                exit_label = reason or ("expiry" if expiry_exit else "friday close" if friday_exit else "trend lost")
+                self.vars.close_order_ids = self._send(self.vars.legs, closing=True)
+                spot = self.get_last_price(stock)
+                if spot:
+                    self.add_marker("Option Exit", float(spot), color="red", symbol="arrow-down",
+                                    detail_text=f"Closed: {exit_label}", asset=stock)
+                self.vars.closing, self.vars.closed_on = True, now.date()  # retain legs until flat; no second package today
                 if reason:
                     self.log_message(f"Closed: {reason}")
             return
@@ -180,6 +268,9 @@ class OptionLegs(Strategy):
         if p["vix_rule"]:
             index = p["vix_rule"][2] if len(p["vix_rule"]) > 2 else "VIX"
             vix = self.get_last_price(Asset(index, asset_type="index"))
+            if vix is not None:
+                self.add_line(index, float(vix), color="purple", plot_name=index, detail_text=f"{index} level", asset=stock)
+                self.add_line(f"{index} Limit", float(p["vix_rule"][1]), color="gray", style="dashed", plot_name=index, asset=stock)
             if vix is None or (p["vix_rule"][0] == "under") != (vix < p["vix_rule"][1]):
                 return
         if p["trend_days"] and not self._above_average():
@@ -208,8 +299,16 @@ class OptionLegs(Strategy):
             legs = [(asset, contracts * count) for asset, contracts in legs]
             cost = cost * count if cost is not None else None
         self._send(legs, closing=False)
+        self._plot_package(stock, legs, cost)
+        spot = self.get_last_price(stock)
+        if spot:
+            strikes_note = "/".join(f"{float(a.strike):g}{str(a.right)[0].upper()}" for a, _ in legs)
+            self.add_marker("Option Entry", float(spot), color="green", symbol="arrow-up",
+                            detail_text=f"Opened {strikes_note} exp {expiry}", asset=stock)
         self.vars.legs, self.vars.expiry, self.vars.cost = legs, expiry, cost
         self.vars.opened_on = now.date()
+        self.vars.closing = False
+        self.vars.close_order_ids = []
 
     @staticmethod
     def _worst_loss(legs: list, cost: float | None) -> float | None:
@@ -252,21 +351,39 @@ class OptionLegs(Strategy):
                          f"(worst loss ${loss:,.0f} each, ${count * loss:,.0f} in all)")
         return count
 
+    def _clear_package(self) -> None:
+        self.vars.legs = None
+        self.vars.closing = False
+        self.vars.close_order_ids = []
+
     def _forget_unfilled(self) -> None:
+        if not self.vars.legs:
+            return
+        if self.vars.closing:
+            if not any(self.get_position(asset) for asset, _ in self.vars.legs):
+                self._clear_package()
+            return
         # An entry that was cancelled or never filled (a smart limit can time out) is not a held package.
-        if self.vars.legs and not any(o.is_active() for o in self.get_orders()) \
-                and not any(self.get_position(asset) for asset, _ in self.vars.legs):
+        if (
+            not any(o.is_active() for o in self.get_orders())
+            and not any(self.get_position(asset) for asset, _ in self.vars.legs)
+        ):
             self.log_message("The entry order did not fill, so nothing is held; it tries again on the next entry day")
-            self.vars.legs = None
+            self._clear_package()
 
     def before_market_closes(self) -> None:
         self._forget_unfilled()
         # The last minutes of every day, early closes included (15:30 never comes on a 1 PM close):
         # a package still held on its expiry day, or on a Friday it should be out by, is closed now.
         p, today = self.get_parameters(), self.get_datetime().date()
-        if self.vars.legs and (today >= self.vars.expiry or (p["exit_rule"] == "friday" and today.weekday() == 4)):
-            self._send(self.vars.legs, closing=True)
-            self.vars.legs, self.vars.closed_on = None, today
+        if self.vars.legs and not self.vars.closing and (today >= self.vars.expiry or (p["exit_rule"] == "friday" and today.weekday() == 4)):
+            stock = Asset(p["symbol"])
+            self.vars.close_order_ids = self._send(self.vars.legs, closing=True)
+            spot = self.get_last_price(stock)
+            if spot:
+                self.add_marker("Option Exit", float(spot), color="red", symbol="arrow-down",
+                                detail_text="Closed before market close", asset=stock)
+            self.vars.closing, self.vars.closed_on = True, today
 
     def _greek_ok(self, legs: list) -> bool:
         name, index, side, level = self.get_parameters()["greek_rule"]
@@ -310,12 +427,27 @@ class OptionLegs(Strategy):
         far = sorted(e for e in by_expiry if (e - today).days >= p["far_min_days"])
         if not near or (any(leg[3] == "far" for leg in p["legs"]) and not far):
             return None
-        middle = min(by_expiry[near[0]], key=lambda s: abs(s - price))
+        # A "N days out" expiry can be a newly listed daily one that has no price yet (it has not
+        # traded): use the next expiry within a week whose legs all have a price.
+        tries = [e for e in near if days and (e - near[0]).days <= 7] or near[:1]
+        first = None
+        for expiry in tries:
+            legs = self._legs_at(expiry, far[0] if far else None, by_expiry, price, chains)
+            if legs and all(self._leg_price(asset) is not None for asset, _ in legs):
+                return legs
+            first = first or legs
+        return first
+
+    def _legs_at(self, near: date, far: date | None, by_expiry: dict, price: float, chains: object) -> list | None:
+        p = self.get_parameters()
+        middle = min(by_expiry[near], key=lambda s: abs(s - price))
         legs: list = []
         last: dict = {}
-        for right, offset, contracts, which, *unit in p["legs"]:
-            expiry = near[0] if which == "near" else far[0]
-            unit = unit[0] if unit else p["strike_unit"]
+        for right, offset, contracts, which, *unit_override in p["legs"]:
+            expiry = near if which == "near" else far
+            if expiry is None:
+                return None
+            unit = unit_override[0] if unit_override else p["strike_unit"]
             strikes = by_expiry[expiry]
             if unit == "delta":
                 strike = self._by_delta(expiry, strikes, right, offset / 100, price, chains=chains)
@@ -331,7 +463,7 @@ class OptionLegs(Strategy):
             legs.append((Asset(p["symbol"], asset_type="option", expiration=expiry, strike=strike, right=right), contracts))
         return legs
 
-    def _send(self, legs: list, closing: bool) -> None:
+    def _send(self, legs: list, closing: bool) -> list[str]:
         smart, orders = self.get_parameters()["smart_limits"], []
         for asset, contracts in legs:
             if closing:
@@ -348,6 +480,7 @@ class OptionLegs(Strategy):
             self.submit_order(orders, is_multileg=True)
         else:
             self.submit_orders(orders, is_multileg=True)
+        return [str(oid) for order in orders if (oid := getattr(order, "identifier", None))]
 
 
 if __name__ == "__main__":

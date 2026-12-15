@@ -1,9 +1,6 @@
 # ruff: noqa: E501, RUF012
 """Copy whole, change parameters. Defaults: long-only, one try/session, bracket.
-Optional shorts, overnight ranges and dollar limits use provider multipliers
-and configured fees. Account limits include open P&L; minute checks cannot stop
-gaps/delays exceeding limits. Targets use range height or target_from_stop.
-"""
+Optional shorts, overnight ranges, dollar limits, and bar-matched sleeptime."""
 import math
 from datetime import datetime, timedelta
 from typing import Any
@@ -23,34 +20,28 @@ def _minutes(clock: str) -> int:
 
 class OpeningRangeBreakout(Strategy):
     parameters = {
-        "symbol": "SPY",
-        "asset_type": "stock",  # stock, cont_future, crypto
-        "session_open": "09:30", "session_close": "16:00",  # NY
-        "range_minutes": 15,
-        "target_r": None,
-        "flat_minutes_before_close": 5,
-        "allocation": 0.95,
-        "quantity": None,
-        "allow_short": False, "one_trade_per_day": True,
-        "use_stop": True, "target_from_stop": False,
-        "risk_per_trade": None,  # USD
-        "round_trip_fee_per_contract": 0.0,
-        "daily_loss_limit": None, "peak_drawdown_limit": None,
+        "symbol": "SPY", "asset_type": "stock", "sleeptime": "1M",
+        "session_open": "09:30", "session_close": "16:00", "range_minutes": 15,
+        "target_r": None, "flat_minutes_before_close": 5, "allocation": 0.95,
+        "quantity": None, "allow_short": False, "one_trade_per_day": True,
+        "use_stop": True, "target_from_stop": False, "risk_per_trade": None,
+        "round_trip_fee_per_contract": 0.0, "daily_loss_limit": None, "peak_drawdown_limit": None,
     }
 
     def initialize(self) -> None:
         p = self.get_parameters()
-        self.sleeptime = "1M"
+        self.sleeptime = str(p.get("sleeptime", "1M"))
         if p["asset_type"] == "cont_future":
             self.set_market("us_futures")
         elif p["asset_type"] == "crypto":
             self.set_market("24/7")
         self.vars.asset = Asset(p["symbol"], asset_type=p["asset_type"])
-        self.vars.tried_on = None
-        self.vars.exit_pending = False
+        self.vars.tried_on, self.vars.exit_pending = None, False
         self.vars.day, self.vars.peak, self.vars.entry_id = None, None, None
-        self.vars.halted, self.vars.account_halted, self.vars.last_direction = False, False, 0
-        self.vars.quote = (Asset("USD", asset_type=Asset.AssetType.FOREX) if p["asset_type"] == "crypto" else None)
+        self.vars.rng_day, self.vars.rng = None, None
+        self.vars.halted = self.vars.account_halted = False
+        self.vars.last_direction = 0
+        self.vars.quote = Asset("USD", asset_type=Asset.AssetType.FOREX) if p["asset_type"] == "crypto" else None
 
     def _entry_quantity(self, price: float, stop: float, room: float) -> float:
         p = self.get_parameters()
@@ -127,7 +118,10 @@ class OpeningRangeBreakout(Strategy):
             return
         if now < end:
             return
-        opening = self._opening_range(start, end)
+        if self.vars.rng_day != session or self.vars.rng is None:
+            self.vars.rng = self._opening_range(start, end)
+            self.vars.rng_day = session if self.vars.rng else None
+        opening = self.vars.rng
         price = self.get_last_price(asset, quote=self.vars.quote)
         if opening is None or not price:
             return
@@ -164,19 +158,13 @@ class OpeningRangeBreakout(Strategy):
 
 if __name__ == "__main__":
     if IS_BACKTESTING:
-        kind = OpeningRangeBreakout.parameters["asset_type"]
-        extra = {}
-        if kind == "cont_future":
-            fee = TradingFee(per_contract_fee=0.50)
-            extra = {"buy_trading_fees": [fee], "sell_trading_fees": [fee]}
-        elif kind == "crypto":
-            fee = TradingFee(percent_fee=0.001)
-            extra = {"buy_trading_fees": [fee], "sell_trading_fees": [fee],
-                     "quote_asset": Asset("USD", asset_type=Asset.AssetType.FOREX)}
-        OpeningRangeBreakout.backtest(datasource_class=None,
-                       benchmark_asset="SPY" if kind == "stock" else None, **extra)
+        k = OpeningRangeBreakout.parameters["asset_type"]
+        ex = {}
+        if k == "cont_future":
+            f = TradingFee(per_contract_fee=0.50); ex = {"buy_trading_fees": [f], "sell_trading_fees": [f]}
+        elif k == "crypto":
+            f = TradingFee(percent_fee=0.001); ex = {"buy_trading_fees": [f], "sell_trading_fees": [f], "quote_asset": Asset("USD", asset_type=Asset.AssetType.FOREX)}
+        OpeningRangeBreakout.backtest(datasource_class=None, benchmark_asset="SPY" if k == "stock" else None, **ex)
     else:
         from lumibot.traders import Trader  # type: ignore[import-not-found]
-        trader = Trader()
-        trader.add_strategy(OpeningRangeBreakout())
-        trader.run_all()
+        t = Trader(); t.add_strategy(OpeningRangeBreakout()); t.run_all()

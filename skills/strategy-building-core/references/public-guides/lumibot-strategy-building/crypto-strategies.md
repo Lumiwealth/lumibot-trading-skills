@@ -46,11 +46,22 @@ requested minimum rally; its Limits explain the supported order policy.
 - Close positions with `self.close_position(asset)`. On some venues a
   `submit_order` on the opposite side opens a new position instead of closing.
   Use `close_position` to exit, then `submit_order` to open the next position.
-- In backtests, USDT perpetuals use matching spot history as a proxy (BTCUSDT
-  maps to BTC/USDT, not BTC/USD). Keep `datasource_class=None`.
+- In backtests, LumiBot loads real Binance USD-M and COIN-M perpetual bulk
+  klines, hourly mark prices, and funding history for
+  `Asset.AssetType.CRYPTO_FUTURE` and models margin accounting, leverage,
+  liquidation, and funding (it never substitutes spot prices). Keep
+  `datasource_class=None`.
 - For live trading, if direct perpetual prices are unavailable, read spot with
   `Asset("BTC", asset_type=Asset.AssetType.CRYPTO)` and place orders with the
   futures asset.
+- Always pass `quote_asset=Asset("USDT", asset_type=Asset.AssetType.CRYPTO)`
+  (or `USDC`) in BOTH `.backtest(...)` and `Trader` for USDT/USDC perpetuals;
+  omitting `quote_asset` silently defaults to `USD` and causes
+  `Insufficient USDT collateral` rejections and zero fills.
+- Never make direct exchange HTTP requests (`urllib.request.urlopen`,
+  `requests.get`, `httpx`, or `ccxt`) inside `on_trading_iteration`; use
+  `self.get_historical_prices(...)` and `self.get_last_price(...)` so backtests
+  do not stall on HTTP 429 rate limits.
 - Quantities can be fractional.
 
 For supply/demand zone retests, inspect

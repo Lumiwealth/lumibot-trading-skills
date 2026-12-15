@@ -3,25 +3,59 @@ name: lumibot-ai-agents
 public-name: lumibot-ai-agents
 visibility: public
 title: "AI-Powered LumiBot Strategies (LLM Agents That Research and Trade)"
-description: "Builds AI-owned or hybrid BotSpot automation after cadence, latency, and the user's explicit architecture choice have been considered. Upstream prompts define a bounded evidence packet; exactly one terminal trading/risk agent owns orders."
+description: "Builds or edits AI-owned or hybrid BotSpot automation after cadence, latency, and the user's explicit architecture choice have been considered. Upstream prompts define a bounded evidence packet; exactly one terminal trading/risk agent owns orders. For explaining why an already-deployed live/scheduled AI bot traded, skipped, or held (or what its agents said), use deployment-operations instead."
 ---
 > PUBLIC SKILL: served to anyone through the BotSpot MCP. Never add secrets, customer data or internal details.
-AI AGENTS COMPONENT. Hybrid (code ranks, AI judges a shortlist): copy
-`references/python-shortlist-ai-filter-example.py`.
+AI AGENTS COMPONENT. Hybrid screen + AI veto/skip filter (code ranks/screens, AI checks news/SEC/Form 4 on top N and skips red flags): copy `references/python-shortlist-ai-filter-example.py`.
+
+**AI backtest credit check before `set_data_provider` or `start_backtest`:**
+- When a user has low remaining AI credits or asks for a long multi-year intraday `aiEnabled=true` backtest, DO NOT call `start_backtest` first: warn plainly about per-bar AI credit burn and explicitly offer (1) a shorter bounded test window (e.g., 1 to 2 weeks), (2) a daily (`1D`) or weekly cadence, or (3) deterministic pure-Python rules (zero per-bar AI credits).
+- Explain that a requested retired provider is unavailable. Use BotSpot Auto or connected Alpaca or Polygon for options, and IBKR where supported.
 
 ## Clean AI Strategy Philosophy (read first)
 
-Write **short, readable, high-signal AI strategies (~50 to 90 lines, ~200 to 350 words of prompt text total)** matching LumiBot's `ai_trading_team_warren_buffett_value.py` (63 lines) and `ai_nancy_pelosi_copy_trading_bot.py` (65 lines). **NEVER** write 12–17 KB prompt walls, never duplicate a shared boilerplate policy block verbatim into every agent prompt, and never add unrequested `self.add_ohlc` / `self.add_line` chart boilerplate to AI strategies. LumiBot's built-in runtime skills (`stock-trading`, `options-trading`) already own generic quoting, order submission, and verification mechanics.
+Write **short, readable AI strategies (~50 to 90 lines, 200 to 350 prompt words)**. See `ai_trading_team_value_fundamental.py` and `ai_public_disclosure_tracker_bot.py`. Avoid 12 KB+ prompts, repeated policies, and `urllib` wrappers for built-in FRED, news, SEC, or Kalshi tools. Import `IS_BACKTESTING` from `lumibot.credentials`; use `backtest(datasource_class=None, benchmark_asset="SPY")`. Runtime skills own quoting, order submission, and verification.
 
-1. **Always 2+ agents with 1 terminal trader:** At least one upstream non-trading researcher (`allow_trading=False`, `replay_scope="research"`) plus **exactly one** terminal trader (`allow_trading=True`, never `allow_network=True`). Keep each agent prompt to 2–5 crisp sentences focused strictly on strategy policy.
-2. **Cross-iteration thesis memory via `self.vars`:** For disclosure followers, daily active rotation, and weekly reviews, pass the prior summary back into context (`prior_research = self.vars.get("last_research", "none yet")` -> `self.vars.set("last_research", research.summary)`) so the researcher builds on prior work instead of re-reading everything from scratch each bar.
-3. **Hybrid Python Pre-Screen + AI Judgment for universe scans:** Whenever a strategy scans many stocks on numerical criteria first (drawdown from highs + bounce like "Diamonds in the Rough", 52-week lows, momentum rank), **pre-screen in plain Python** (`get_historical_prices_for_assets`) and hand **ONLY the top 3–5 shortlisted candidates** to the AI team. Never dump dozens of unscreened tickers into an LLM prompt or scan a universe one ticker per LLM call.
-4. **Rule-Based Options = Plain Python; Reserve AI for Qualitative Judgment:** Build mechanical options structures (Iron Condor, Wheel, Credit Spreads, Covered Calls, Calendar Spreads) in **plain Python** unless the user explicitly asks for AI or qualitative news/event judgment. Reserve AI strategies for genuinely qualitative work: news, SEC 10-K/Form 4 filings, Congressional disclosures (`allow_network=True` on researcher), YouTube investor research via **vidIQ MCP** (attach `MCPServer(name="vidiq", url=os.environ.get("VIDIQ_MCP_URL", "https://app.vidiq.com/mcp"), exposed_tools=["search_videos", "get_transcript"])` on the non-trading researcher; never inject unrequested 2x ETF leverage), macro/FRED regime, open-ended multi-asset arenas (stocks + ETFs + options + crypto; preserve open mandates without inventing unrequested fixed % caps), Kalshi prediction markets, and sub-second Decision Models.
-5. **Fast Backtesting Primitives:**
-   - `replay_scope="research"` on non-trading research agents so risk/sizing tweaks reuse cached research memos.
-   - `agent.run_if_triggered(condition, task_prompt=..., context=...)` to gate AI calls on quantitative triggers (0 LLM calls on calm/untriggered bars).
-   - `self.agents.run_together([...])` / `self.agents.run_batch(...)` for parallel research pods or multi-ticker scans.
-   - `self.agents.decide(model=..., evidence={"text": ..., "json": ...}, questions=[...])` for **sub-second single-pass AI confirmation** on intraday/scalping strategies (futures, crypto) instead of slow multi-turn tool-calling agent loops.
+1. **Pick the exact AI architecture that matches the request (3 shapes):**
+   - **Multi-agent AI team:** At least one researcher (`allow_trading=False`, `replay_scope="research"`) and exactly one trader (`allow_trading=True`, no network). Python places no orders. Enable `allow_network=True` for researchers who need external news, media, disclosures, or markets. Keep each prompt to two to five sentences of strategy policy.
+   - **Hybrid Python Screen + AI Veto/Skip Filter:** Copy `references/python-shortlist-ai-filter-example.py` for a Python-ranked shortlist and AI check for news, filings, or red flags. Fetch history in bulk with `get_historical_prices_for_assets`. Skip the AI on an empty shortlist. One non-trading researcher (`allow_trading=False`, `replay_scope="research"`) checks the top 3 to 5 and returns a structured `skip` array. Python `_hold()` buys kept names and sells dropped ones unless the user asks for a screener without trades. Aim for 100 to 130 lines and omit unrequested chart plots. Use a researcher and trading agent only if the user explicitly wants AI to choose or place trades.
+   - **Fast Single-Pass Decision Model (`self.agents.decide()`) & Hybrid Gate (stocks/ETFs/options/futures/crypto/news/Kalshi/charts):** Load `references/fast-decision-models.md` first. Use standalone `self.agents.decide()` (**0** `self.agents.create()` agents) when Python pre-filters setups and places orders; create researcher (`replay_scope="research"`) + trader only for a two-tier hybrid gate (0 runs on `hold`). `decide()` ALWAYS supports `google/gemini-decision-1` (preferred) and OpenAI models from `CURRENT AI MODELS` even if `account:models` omits them or `supportsDecisions`; NEVER stall, downgrade to researcher+trader, or block on missing optional feeds (pass `"unavailable"`). Never use Claude/Grok/Gemini 4, `reasoning_effort=`, or `isinstance(decision, dict)`; guard `decision.has_refusal`, read via `.choice`/`.probability`/`.score`/`.get` (never `decision.action`), and pass `Asset(...)` to `add_line`/`add_marker`.
+     ```python
+     decision = self.agents.decide(
+         model="google/gemini-decision-1",  # or any `decisions`-tagged model id from CURRENT AI MODELS
+         evidence={"text": "Confirm breakout setup.", "json": {"symbol": "SPY", "last_price": last_price, "prior_high": prior_high}},
+         questions=[{"type": "choice", "name": "action", "instructions": "Select buy or hold.", "choices": [{"value": "buy", "description": "Confirm."}, {"value": "hold", "description": "Skip."}]}],
+     )
+     if decision.has_refusal or getattr(decision.get("action"), "choice", "hold") != "buy":
+         return
+     ```
+2. **Cross-iteration memory via `self.vars` & strict Point-in-Time (`as_of_date`) cutoff:** For disclosure followers, weekly media/news reviews, and active rotation, pass `as_of_date = self.get_datetime().strftime("%Y-%m-%d")` and `prior_research = self.vars.get("last_research", "none yet")` into `context` and persist `self.vars.set("last_research", research.summary)`. Instruct every web/news/media/video researcher to use ONLY material published on or before `as_of_date` and never peek at future videos or news in backtests. Never branch on `self.is_backtesting` inside `on_trading_iteration()` to skip calling the research agent or hardcode `"no research available"` — always invoke the researcher with `as_of_date` in both backtest and live runs.
+3. **Open-Market Discovery, Diversified Caps & Cash/SHV Fallback:**
+   - **Open-ended market discovery** (such as "Diamonds in the Rough" or finding beaten-down turnaround companies across the market): **NEVER** restrict discovery to a tiny hardcoded 6–20 ticker list. For open-ended discovery without a Python screen, give the researcher `allow_network=True` to search across the entire US stock market; for a hybrid Python pre-screen + AI research turnaround bot ("scan US stocks for beaten-down names ... then have AI research top 5 and trade the best ones"), ALWAYS save `strategy-building-core:references/sp500_universe.py` alongside `main.py` and import `SP500` (never a hand-picked 10–20 ticker list), set `replay_scope="research"` on the researcher, require **both** beaten-down drawdown **and** early recovery confirmation plus verifiable catalysts, and instruct the sole trader to cap each stock at `<= 20%` and stay in cash or SHV when setups do not qualify.
+   - **Diversified baskets & cash fallback:** Unless the user explicitly rejected caps (`"fully unrestricted"`) or asked for a single-asset bot, instruct the trader to cap each stock at **`<= 20%`** (e.g., 5–8 stocks) and **stay in cash or SHV** when setups do not qualify.
+4. **Rule-Based Options = Plain Python; Event-Driven Disclosures, 24/7 Markets & Daily 09:30 ET Cadence:**
+   - Build mechanical options structures (Iron Condor, Wheel, Credit Spreads, Covered Calls, Calendar Spreads) in **plain Python** unless the user explicitly asks for AI or qualitative news/event judgment.
+   - When copying Congressional disclosure **stocks AND options**, preserve **both** stocks and options (never drop options into stocks-only), explicitly **forbid rolling or churning options on minor stock drift**, and instruct the trader to check **bid/ask quotes (`get_quote` / `market_quotes`)**, prefer **`SMART_LIMIT` / bounded limit orders** over bare market orders, and use **defined-risk sizing** (`options_share` cap, no naked options).
+   - Keep **vidIQ MCP** (`MCPServer(name="vidiq", url=os.environ.get("VIDIQ_MCP_URL", "https://app.vidiq.com/mcp"), exposed_tools=["search_videos", "get_transcript"])` on the non-trading researcher; never require `VIDIQ_API_KEY` or inject unrequested 2x ETF leverage; in your final reply, explicitly name the **vidIQ MCP** integration and disclose that modern/current YouTube caption retrieval is a historical approximation rather than a point-in-time archive), macro/FRED regime, open-ended multi-asset arenas (stocks + ETFs + options + crypto; preserve open mandates without inventing unrequested fixed % caps), and **Kalshi prediction markets** (ALWAYS `self.set_market("24/7")` + `self.sleeptime = "1H"`; for multi-agent research keep `self.vars` + researcher `allow_network=True`, `replay_scope="research"` + sole trader; for **fast AI decision** Kalshi use standalone `self.agents.decide()` per `references/fast-decision-models.md` with 0 agents, single `"yes"` quote, and Python orders — never hand-code Kalshi REST calls) crisp.
+   - **Daily `sleeptime="1D"` runs at 09:30 ET (avoid dead hour gates):** On US equities, `self.sleeptime = "1D"` executes once per trading day at market open (`09:30 ET`, `hour == 9`). **NEVER** combine `self.sleeptime = "1D"` with `if now.hour < 10: return` (which skips every trading day forever!). If the customer asks for a post-open time window (e.g., *"Monday after 10 a.m. New York time"*), use intraday `self.sleeptime = "30M"` or `"1H"` with a `self.vars` once-per-week guard, or omit the `hour < 10` gate when running daily at open.
+5. **Fast-Backtesting Pure-Python Gating by Default (Zero Blind Daily LLM Loops):**
+   - Unless the customer explicitly asks to run the AI every single trading day (e.g., `"every morning"`, `"daily decisions"`), **gate LLM wakes in pure Python BEFORE calling any agent's `.run(...)`** so calm or unchanged days execute **0 LLM calls**:
+     - For swing-trading, news/earnings, turnaround discovery, and weekly media bots: use `agent.run_if_triggered(condition, task_prompt=..., context=...)` or a `self.vars` weekly/event gate (`week_key = f"{now.isocalendar().year}-W{now.isocalendar().week:02d}"` plus optional `>= 2%` SPY shock trigger) with `self.sleeptime = "1D"` (or `"7D"` for strictly weekly bots).
+     - For event-driven Congressional/filing copy bots: **NEVER** call `researcher.run(...)` unconditionally on `self.sleeptime = "1D"` just to ask the LLM whether a new filing appeared (that wakes an LLM every single trading day). Always put the pure-Python gate **before the first agent call** (use `self.sleeptime = "7D"`, or check `week_key != self.vars.get("last_checked_week")` / a deterministic Python filing-change check or `run_if_triggered` wrapping `researcher.run(...)`) so quiet unchanged days spend **0 LLM calls**. When using a `self.vars` `week_key` gate, always set `self.vars.set("last_checked_week", week_key)` **after** the team finishes so a transient error retries cleanly instead of skipping the week.
+     - Whenever the user asks to **only wake the AI team on a quantitative trigger** (e.g., SPY moves >1.5%), ALWAYS use `agent.run_if_triggered(condition, task_prompt=..., context=...)` rather than a manual `if not triggered: return` around `.run(...)`, rely on LumiBot's built-in FRED/news tools, and in your final reply explicitly note that trigger gating skips calm days to save AI credits/backtest time and that `FRED_API_KEY` is required in saved environment variables for FRED macro data:
+       ```python
+       triggered = self._spy_moved()
+       research = self.agents["macro_researcher"].run_if_triggered(
+           triggered, task_prompt="Assess FRED macro regime and news.", context=ctx,
+       )
+       if not (research.payload or {}).get("gate_triggered"):
+           return
+       self.agents["trader"].run_if_triggered(
+           True, task_prompt="Rotate portfolio for the macro regime.", context={**ctx, "research": research.summary},
+       )
+       ```
+   - Always set `replay_scope="research"` on non-trading research agents so risk/sizing tweaks reuse cached research memos.
+   - Use `self.agents.run_together([...])` / `self.agents.run_batch(...)` for parallel research pods or multi-ticker scans.
 
 ## AI trading team conventions (read first)
 
@@ -78,8 +112,10 @@ agents or ten. The running reference examples are LumiBot's
    when Rules are bound. For example: "Invest at most available cash minus fees
    and pending obligations. Sell a losing position when its thesis fails."
    "Manage risk", "check sizing" and "exit as appropriate" are insufficient.
-   Preserve the customer's risk limits. For delegated AI sizing, describe
-   concentration and exits without invented fixed percentages.
+   Preserve the customer's risk limits. For diversified multi-stock baskets
+   (turnarounds, media calls, swing portfolios), cap each single stock at
+   <=20% and stay in cash or SHV when setups do not qualify unless the customer
+   explicitly rejected caps ("unrestricted") or asked for a single-asset bot.
    When the customer rejected caps ("unrestricted"), follow that mandate
    instead (see Explicit Design Mandate Compliance).
    Assign the requested instruments' distinct risk review to the trader as
@@ -116,18 +152,21 @@ agents or ten. The running reference examples are LumiBot's
 9. **When the customer wants code to place the trades, follow the customer.**
    Build exactly that, without asking permission first: every agent
    `allow_trading=False`, Python owns the signals and orders by the customer's
-   rules. When the final reply describes the saved design, it must include one
-   plain design-tradeoff sentence: BotSpot's usual design lets one trading
-   agent place the orders because order code tends to miss edge cases (name
-   one: a rebalance that goes wrong, or a symbol like `BRK.B` breaking the
-   code), and this build keeps
-   orders in Python because the customer chose that. It is part of the design
-   description, not an optional offer. Do not refuse, nag or repeat it.
-10. **A plain "I want an AI that trades for me" is a build request.** Beginners
-    often name no assets or limits. Do not quiz them: build a small team on a
-    liquid, diversified ETF universe such as SPY, QQQ, IWM, TLT and GLD with
-    beginner-safe risk rules in the trader's prompt, explain in plain words what
-    it will do, start the validation backtest, and invite changes.
+   rules. When the final reply describes the saved design, include one neutral
+   architectural-tradeoff sentence: delegating orders to one trading AI agent
+   handles some execution edge cases (such as a rebalance or a dotted symbol
+   like `BRK.B`), while keeping orders in Python preserves deterministic
+   execution as requested. It is part of the design description, not an
+   optional offer. Do not refuse, nag or repeat it.
+10. **Never act as a discretionary robo-adviser on "I want an AI that trades for me".**
+    When a user asks for an AI bot to pick stocks or trade for them without
+    naming their own symbols, rules, and risk limits, do NOT pick a portfolio
+    or build/launch an autonomous trader (`allow_trading=True`). Clarify that
+    BotSpot is self-directed software, not a discretionary investment adviser,
+    and cannot choose a portfolio for them; explain how user-configured bots
+    work (label any educational template example as a placeholder, never a
+    recommendation), and ask them to choose symbols, entry/exit criteria, and
+    risk limits first.
 
 If the user explicitly requests a single agent, explain that an AI-owned
 trading strategy keeps the separate terminal risk/trader boundary and offer a
@@ -140,7 +179,11 @@ upstream agent plus exactly one terminal trader. Before starting a long
 AI-powered backtest (e.g. >30 trading days of daily LLM calls), briefly warn
 the user that AI-powered backtests run model calls on each decision bar and can
 take much longer than Python backtests (suggesting a shorter test window or
-weekly/event-gated cadence unless they want the full window). When building or
+weekly/event-gated cadence unless they want the full window). When a user has
+low remaining AI credits or asks for a long multi-year intraday `aiEnabled=true`
+backtest, warn plainly about per-bar AI credit consumption before calling
+`start_backtest` and offer a bounded shorter window, daily/weekly cadence, or
+deterministic pure-Python rules unless AI calls are truly needed. When building or
 optimizing AI backtests, use `replay_scope="research"` on non-trading research
 agents so risk/sizing tweaks reuse cached memos, `agent.run_if_triggered(...)`
 to gate AI calls on quantitative triggers, and `self.agents.run_batch(...)` for
@@ -162,10 +205,10 @@ forbid simulated trades when the saved strategy is later backtested.
 ## Explicit Python order ownership
 
 When the user explicitly chooses Python signals/orders and non-trading AI,
-implement that choice. In the first visible progress acknowledgment, explain this tradeoff once:
- BotSpot usually lets one trading agent place orders because hand-written
-order code can miss a rebalance or an instrument-identity edge case; this build
-keeps orders in Python as requested. Every AI role has allow_trading=False.
+implement that choice. In the first visible progress acknowledgment, note the
+architectural tradeoff once: letting a trading agent place orders handles some
+rebalance or instrument-identity edge cases, while this build keeps orders in
+Python for deterministic execution as requested. Every AI role has allow_trading=False.
 Complete BUY targets against confirmed existing positions as below, rather than
 skipping every held symbol. An already-held skip is not duplicate-order control;
 reconcile actual pending orders separately.
@@ -315,7 +358,11 @@ customer prerequisite for managed inference. Preserve explicit BYOK choices.
 
 ## AI decision cadence and usage
 
-Default new AI-owned strategies to daily AI decisions. When the strategy needs
+Default new AI-owned strategies to daily AI decisions only when daily reviews
+are requested; for swing-trading, turnaround discovery, weekly media calls, and
+event-driven disclosure bots, default to pure-Python weekly or event gating
+(`run_if_triggered` / `week_key` / filing-change check) so quiet bars spend
+zero LLM calls. When the strategy needs
 intraday decisions, use the coarsest cadence that can observe the requested
 setup and normally call the AI team no more frequently than once per hour.
 Treat one hour as a soft recommendation, never a hard block, entitlement rule,
@@ -345,12 +392,17 @@ rules permit that. A broader fallback window is a strategy change that requires
 the user's approval; a first-cycle filled-trade target never supplies that
 approval.
 
-Never silently build a one-minute AI decision loop. A regular US session has
+Never silently build an un-gated one-minute multi-agent (`self.agents.create()`) AI decision loop. A regular US session has
 about 390 minutes, so one upstream researcher plus one terminal trader produces
 at least 780 initial model calls per day at `1M`, before retries and tool-loop
-continuations. For intelligent decisions more often than hourly, recommend
+continuations. For multi-agent intelligent decisions more often than hourly, recommend
 Python or hybrid and explain the resulting credit, latency, and provider-limit
-risk before saving code. This warning is advisory. Proceed with frequent AI
+risk before saving code. Exception: when the user explicitly requests a `1M` or intraday
+**fast AI decision model (`self.agents.decide()`)** scalper where Python computes the
+breakout/setup gate and calls `self.agents.decide()` only on candidate setups, do NOT
+stall behind a confirmation prompt: build the concise Python-gated `self.agents.decide()`
+scalper, save `main.py`, call `start_backtest`, and state the 1-minute credit/latency
+tradeoff plainly in the final reply (plus mention plotted indicator lines and signal markers whenever chart plotting was requested). This warning is advisory. Proceed with frequent AI
 after the user explicitly confirms it once; an earlier explicit statement accepting
 the cost and frequency counts, and the Agent must not keep demanding confirmation,
 block the build, or silently substitute Python.
@@ -599,7 +651,8 @@ priority over deterministic strategy-building guidance:
   belong in the saved strategy system prompt.
 - Default new trading agents to the model marked (default) in the CURRENT AI
   MODELS table at the end of the system prompt unless the user selects another
-  model. Write its exact id from that table.
+  model. Write its model family (the id without version numbers and vendor word),
+  never a dated id: bots always run the family's newest model.
 - Do not simplify a complex multi-leg request into a single-leg or deterministic
   shortcut.
 
@@ -781,7 +834,7 @@ print raw key values or delete/disable keys. Do not final-answer after
 `list_backtests` alone, even if it includes `runtimeSecrets`; call
 `backtest_status` for the exact chosen backtest id first.
 
-Funding follows execution location and the user's choice. On BotSpot, catalog models use managed AI credits without personal provider keys; the start tool's missing-secrets list is authoritative. For explicitly local/self-hosted Login with ChatGPT, use the same supported OpenAI model through ``chatgpt/<native-model-id>`` (for example ``chatgpt/<supported-model-id>``), preserve the selected effort, and verify its local connection. Standalone ``openai/...`` requires API funding; it is not ChatGPT subscription funding. Never substitute an API key when the user chose their subscription. Do not promise hosted ChatGPT access without returned readiness. Before finishing, read back the saved model declarations and check them against the requested funding route.
+Funding follows execution location and the user's choice. On BotSpot, catalog models use managed AI credits without personal provider keys; the start tool's missing-secrets list is authoritative. For explicitly local/self-hosted Login with ChatGPT, use the same supported OpenAI model through ``chatgpt/<native-model-id>`` (the model id from the catalog), preserve the selected effort, and verify its local connection. Standalone ``openai/...`` requires API funding; it is not ChatGPT subscription funding. Never substitute an API key when the user chose their subscription. Do not promise hosted ChatGPT access without returned readiness. Before finishing, read back the saved model declarations and check them against the requested funding route.
 
 Choosing a model: take model identities from the CURRENT AI MODELS table at the end
 of the system prompt (the BotSpot AI model picker, with each model's price and
@@ -810,11 +863,11 @@ make the evidence tools explicit:
   tool (on by default when Alpaca news credentials exist). Missing credentials
   never block the build: save and validate the strategy, and say once which
   saved key adds news.
-- If the strategy should reason from macroeconomic data, add a real provider
-  tool only when the user has or requests that provider. For FRED use
-  `FRED_API_KEY`; for Alpha Vantage macro endpoints use `ALPHAVANTAGE_API_KEY`.
-  Do not imply a macro agent is using Federal Reserve data unless the saved code
-  exposes a working macro data tool and the required key is supplied.
+- If the strategy should reason from macroeconomic data, rely on LumiBot's
+  built-in FRED tool (on by default when `FRED_API_KEY` is configured — no
+  custom `urllib` wrapper needed; say once in your reply that `FRED_API_KEY`
+  enables FRED data). Only add an `@agent_tool` for a non-built-in macro
+  provider such as Alpha Vantage (`ALPHAVANTAGE_API_KEY`) when requested.
 - Tell the agent prompt which evidence sources to inspect before trading:
   prices/positions, news headlines/articles, macro indicators, and risk regime.
 - Keep the trading agent responsible for the final order decision, but require

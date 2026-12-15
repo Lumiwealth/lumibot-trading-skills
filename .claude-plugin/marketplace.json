@@ -9,8 +9,8 @@
     {
       "name": "lumibot-trading-skills",
       "source": ".",
-      "description": "Trading strategy skills for Claude Code, Codex and Cursor, built on LumiBot. Backtest and trade stocks, options, crypto and futures with AI.",
-      "version": "1.1.0",
+      "description": "Trading strategy skills plus the free BotSpot remote MCP server for Claude Code, Codex, and Cursor, built on LumiBot. Backtest and trade stocks, options, crypto, and futures with AI.",
+      "version": "1.2.0",
       "category": "finance",
       "tags": [
         "trading",

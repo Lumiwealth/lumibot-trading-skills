@@ -93,16 +93,18 @@ substitute for this focused skill load.
 
 
 
-AI-OWNED NEW-BUILD DEFAULT: For automation that needs judgment or outside
-information (reading news, browsing, reasoning over documents, rules the user
-cannot state) or that the user asks to be AI-powered, whose intelligent decision
-cadence is hourly or slower and which does not require fast reaction, load
-`lumibot-ai-agents` and follow its AI-owned contract. A request whose rules can
-be written down and that Python can do easily is built in plain Python instead,
-for any asset class, even when it never mentions Python. For faster decisions or latency-sensitive work,
-recommend Python or hybrid as described by the decision-owner gate; a confirmed
-frequent-AI choice remains allowed. Explicit Python, an existing Python
-strategy, or a customer-chosen hybrid retains its chosen architecture.
+PYTHON-FIRST ARCHITECTURE DEFAULT: Build new automation in plain Python first
+whenever its rules can be written down deterministically across stocks, ETFs,
+options, crypto, and futures, even when the user never mentions Python. Use
+AI-owned decisions through `self.agents` (load `lumibot-ai-agents` and follow
+its AI-owned contract) ONLY when the strategy genuinely requires AI judgment or
+outside information (reading news, browsing, reasoning over documents) or when
+the user explicitly opts into AI reasoning, and its intelligent decision cadence
+is hourly or slower without fast-reaction latency requirements. For faster
+decisions or latency-sensitive work, recommend Python or hybrid as described by
+the decision-owner gate; a confirmed frequent-AI choice remains allowed.
+Explicit Python, an existing Python strategy, or a customer-chosen hybrid
+retains its chosen architecture.
 MECHANICAL OPTIONS EXCEPTION: a standard option structure (iron condor,
 vertical credit or debit spread, butterfly, wheel, covered call, cash-secured
 put, calendar, straddle, or strangle) whose entry timing, strikes or deltas,
@@ -111,14 +113,14 @@ expiry, size, and exits can be written down defaults to plain Python with
 an AI-powered options backtest is about 100 times slower. A daily or weekly
 schedule is not a reason to make it AI-owned. Build such a structure AI-owned
 only when the user asks for AI or a rule needs judgment or outside information
-(reading news, browsing, reasoning over documents, or rules the user cannot
-state). AI-owned option builds stay fully available. Anything that makes
-intelligent decisions every few minutes is never AI-owned; use Python or a
-hybrid.
-The AI-owned default applies to options and multi-leg requests outside that
-exception, including AI iron
+(reading news, browsing, reasoning over documents). AI-owned option builds stay
+fully available when requested or genuinely needed. Anything that makes
+intelligent decisions every few minutes is never AI-owned by default; use
+Python or a hybrid.
+When AI-owned architecture applies to options and multi-leg requests outside
+that exception, including AI iron
 condors and credit spreads the user asks for, and
-to AI-only ORB or VWAP requests. For those AI-owned builds, do not load
+to AI-only ORB or VWAP requests, do not load
 `lumibot-options-helper`, and do not apply this skill's deterministic
 OptionsHelper, option-selection, order-construction, chart-instrumentation, or
 first-cycle simplification guidance to the generated strategy. After loading
@@ -143,7 +145,7 @@ when the user chooses Python-owned execution, or when the user explicitly
 requests a hybrid Python and AI design. Exact written-down rules point to plain
 Python unless the strategy also needs judgment or outside information.
 
-1. Read the user's actual request and preserve the strategy intent as closely as possible. Explicit design constraints are binding: if the user asks for a fully unrestricted trader, rejects risk caps/stop-losses, or otherwise states risk/universe/sizing posture, encode that mandate instead of arguing for safer defaults.
+1. Read the user's actual request and preserve the strategy intent as closely as possible. Explicit design constraints are binding: if the user asks for a fully unrestricted trader, rejects risk caps/stop-losses, or otherwise states risk/universe/sizing posture, encode that mandate instead of arguing for safer defaults. Never assist with illegal or manipulative orders (such as spoofing, wash trading, or market manipulation), and include one brief neutral reminder of heightened loss risk when stop-losses or risk caps are omitted.
 2. For first builds that will immediately run a first backtest, research recent market conditions first using two to four focused web searches unless the user forbids web access.
 3. Load the mandatory LumiBot reference skill before code edits or first-smoke validation: `lumibot-api-reference`. Then load exactly one smallest relevant resource and return to file work. For an ordinary strategy build, prefer the single resource that answers the concrete code-shape or API question; do not load notes/reminders or the full reference catalog as a baseline checklist. Load a second resource only when a different, specific unresolved API fact requires it.
 4. Load the focused skill or reference that matches the request: `lumibot-indicators-and-charting`, `lumibot-options-helper`, `lumibot-ai-agents`, asset references under `references/assets/`, pattern references under `references/patterns/`, or `references/scaffolds.md`.

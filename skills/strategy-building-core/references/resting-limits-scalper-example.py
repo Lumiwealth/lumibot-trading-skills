@@ -72,6 +72,8 @@ class RestingLimitsScalper(Strategy):
             self.create_order(self.asset, qty, exit_side, limit_price=target, time_in_force="gtc"),
             self.create_order(self.asset, qty, exit_side, stop_price=stop, time_in_force="gtc"),
         ])
+        self.add_line("Target", float(target), color="green", detail_text=f"Target {target:g}", asset=self.asset)
+        self.add_line("Stop", float(stop), color="red", detail_text=f"Stop {stop:g}", asset=self.asset)
         self.log_message(f"Exits placed: target {target:g}, stop {stop:g}")
 
     def on_trading_iteration(self) -> None:
@@ -89,11 +91,16 @@ class RestingLimitsScalper(Strategy):
         if price is None or not math.isfinite(float(price)):
             return
         price = float(price)
+        buy_px, sell_px = price - p["entry_offset"], price + p["entry_offset"]
+        self.add_line("Buy Limit", buy_px, color="green", style="dashed",
+                      detail_text=f"-{p['entry_offset']:g} pts", asset=self.asset)
+        self.add_line("Sell Limit", sell_px, color="red", style="dashed",
+                      detail_text=f"+{p['entry_offset']:g} pts", asset=self.asset)
         self.vars.entries = self._submit([
             self.create_order(self.asset, p["quantity"], Order.OrderSide.BUY,
-                              limit_price=price - p["entry_offset"], time_in_force="gtc"),
+                              limit_price=buy_px, time_in_force="gtc"),
             self.create_order(self.asset, p["quantity"], Order.OrderSide.SELL,
-                              limit_price=price + p["entry_offset"], time_in_force="gtc"),
+                              limit_price=sell_px, time_in_force="gtc"),
         ])
 
     def on_filled_order(self, position: Any, order: Any, price: float, quantity: float, multiplier: float) -> None:
@@ -105,6 +112,11 @@ class RestingLimitsScalper(Strategy):
             self.vars.side = "buy" if "buy" in str(order.side).lower() else "sell"
             self.vars.entry_price = float(price)
             self.vars.held = float(quantity)
+            self.add_marker("Entry Fill", float(price),
+                            color="green" if self.vars.side == "buy" else "red",
+                            symbol="arrow-up" if self.vars.side == "buy" else "arrow-down",
+                            detail_text=f"{self.vars.side.upper()} {quantity:g} @ {float(price):g}",
+                            asset=self.asset)
             self._place_exits()
         elif identifier in self.vars.exits:
             for other in self._active([i for i in self.vars.exits if i != identifier]):
@@ -113,6 +125,8 @@ class RestingLimitsScalper(Strategy):
             self.vars.held = 0.0
             self.vars.side = None
             self.vars.entry_price = None
+            self.add_marker("Exit Fill", float(price), color="blue", symbol="star",
+                            detail_text=f"Exit @ {float(price):g}", asset=self.asset)
 
     def on_abrupt_closing(self) -> None:  # bot stopped: its orders go, the position stays
         self.cancel_open_orders()
